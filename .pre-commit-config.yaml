@@ -1,0 +1,94 @@
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--enforce-all]
+      - id: check-ast
+      - id: check-case-conflict
+      - id: check-executables-have-shebangs
+      - id: check-illegal-windows-names
+      - id: check-json
+      - id: check-merge-conflict
+        args: [--assume-in-merge]
+      - id: check-shebang-scripts-are-executable
+      - id: check-symlinks
+      - id: check-toml
+      - id: check-xml
+      - id: check-yaml
+      - id: debug-statements
+      - id: destroyed-symlinks
+      - id: detect-private-key
+      - id: fix-byte-order-marker
+      - id: end-of-file-fixer
+        stages: [pre-commit]
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: trailing-whitespace
+        stages: [pre-commit]
+        args: [--markdown-linebreak-ext=md]
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: [--no-verify]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  # Python tools use the versions locked in uv.lock.
+  - repo: local
+    hooks:
+      - id: validate-pre-commit
+        name: validate pre-commit configuration
+        entry: uv run --frozen pre-commit validate-config
+        language: system
+        files: ^\.pre-commit-config\.yaml$
+      - id: uv-lock
+        name: check uv lock
+        entry: uv lock --check
+        language: system
+        files: ^(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen ruff check --fix
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
+        types_or: [python, pyi]
+      - id: bandit
+        name: bandit
+        entry: uv run --frozen bandit -q -c pyproject.toml
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run --frozen mypy
+        language: system
+        files: '(\.pyi?$|^pyproject\.toml$|^uv\.lock$|^\.python-version$)'
+        pass_filenames: false
+
+      - id: uv-audit
+        name: audit locked dependencies
+        entry: uv audit --locked
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false
+      - id: uv-build
+        name: build source distribution and wheel
+        entry: uv build
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false

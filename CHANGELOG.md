@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before version 1.0.0, a minor version may change the Python API, the command line or the model format.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-25
+
+### Added
+
+- `casewise prepare` cleans raw text, removes duplicates and divides it into files for training, validation and testing.
+- `casewise train` trains a truecasing model from correctly cased text, including text that does not fit in memory. The model learns the context of frequent words and remembers the casing of rare ones.
+- `casewise optimise` compares combinations of training settings and shows the most accurate models for their size.
+- `casewise evaluate` measures the accuracy of a model.
+- `casewise apply` restores the casing of text.
+- A typed Python API for the same tasks.
+- Support for Python 3.11 to 3.15.
+
+[Unreleased]: https://github.com/dmar1n/casewise/compare/0.1.0...main
+[0.1.0]: https://github.com/dmar1n/casewise/releases/tag/0.1.0

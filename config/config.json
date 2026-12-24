@@ -1,0 +1,43 @@
+{
+  "preparation": {
+    "validation_share": 0.05,
+    "test_share": 0.05
+  },
+  "training": {
+    "order": 3,
+    "smoothing": "interpolation",
+    "min_word_count": 4,
+    "min_ngram_count": 1,
+    "max_vocabulary_size": 2097146,
+    "max_candidates": 4,
+    "min_candidate_share": 0.001,
+    "min_pattern_words": 10,
+    "min_pattern_share": 0.6,
+    "max_pattern_prefix": 3,
+    "uniform_weight": 0.001
+  },
+  "optimisation": {
+    "order": [1, 2, 3],
+    "smoothing": ["interpolation", "kneser-ney"],
+    "min_word_count": [1, 2, 4, 7],
+    "min_ngram_count": [1, 2, 3],
+    "max_vocabulary_size": [],
+    "max_candidates": [],
+    "min_candidate_share": [0.0, 0.001, 0.01],
+    "min_pattern_words": [],
+    "min_pattern_share": [],
+    "max_pattern_prefix": [],
+    "uniform_weight": []
+  },
+  "resources": {
+    "workers": null,
+    "memory_limit": "12GB",
+    "work_dir": null,
+    "block_size": 16777216,
+    "queued_blocks_per_worker": 2
+  },
+  "inference": {
+    "capitalize_first": false,
+    "lines_per_batch": 256
+  }
+}

@@ -1,0 +1,123 @@
+"""Reading corpora and deciding which casing in them is informative."""
+
+import codecs
+import gzip
+import io
+from collections.abc import Iterable, Iterator, Sequence
+from pathlib import Path
+from typing import Final
+
+import regex
+
+from casewise import casing, compatibility, constants, exceptions, tokenization
+
+# A capital is also expected after a colon and inside an opening quotation mark.
+# Apostrophes are left out because they mostly occur inside words.
+_SENTENCE_START_MARK: Final = regex.compile(
+    r"[\p{Sentence_Break=STerm}\p{Sentence_Break=ATerm}:…]"
+    r"|[\p{Quotation_Mark}--['\u2018\u2019]]",
+    flags=regex.VERSION1,
+)
+_WORD_CHARACTER: Final = regex.compile(r"[\p{L}\p{N}]")
+
+
+def read_blocks(paths: Iterable[Path], block_size: int) -> Iterator[bytes]:
+    """Read corpus files in blocks that always end at the end of a line.
+
+    Files ending in ``.gz`` or ``.zst`` are decompressed while reading.
+
+    Args:
+        paths: UTF-8 text files with one sentence per line.
+        block_size: Approximate size of a block in bytes, after decompression.
+    """
+    for path in paths:
+        with _open_binary(path) as file:
+            block = file.read(block_size).removeprefix(codecs.BOM_UTF8)
+            while block:
+                yield block + file.readline()
+                block = file.read(block_size)
+
+
+def decode_lines(block: bytes) -> list[str]:
+    """Return the normalised lines of a block.
+
+    Raises:
+        CorpusError: If the block is not valid UTF-8.
+    """
+    try:
+        text = block.decode("utf-8")
+    except UnicodeDecodeError as error:
+        excerpt = block[max(0, error.start - 20) : error.end + 20]
+        raise exceptions.CorpusError(
+            f"The corpus is not valid UTF-8 near {excerpt!r}"
+        ) from error
+    return casing.normalize(text).split("\n")
+
+
+def read_lines(
+    paths: Iterable[Path], block_size: int = constants.DEFAULT_BLOCK_SIZE
+) -> Iterator[str]:
+    """Read corpus files line by line, normalised and without line endings."""
+    for block in read_blocks(paths, block_size):
+        yield from decode_lines(block)
+
+
+def split_tokens(text: str, tokenizer: tokenization.Tokenizer) -> list[str]:
+    """Return the tokens of a line as strings."""
+    return [text[start:end] for start, end in tokenizer.find_spans(text)]
+
+
+def flag_sentence_starts(tokens: Sequence[str]) -> list[bool]:
+    """Mark the words whose position alone could explain a capital.
+
+    These are the first word of a line and any word after sentence-ending
+    punctuation, a colon or an opening quotation mark.
+    """
+    flags = []
+    is_start = True
+    for token in tokens:
+        if _WORD_CHARACTER.search(token):
+            flags.append(is_start)
+            is_start = False
+        else:
+            flags.append(False)
+            is_start = is_start or _SENTENCE_START_MARK.match(token) is not None
+    return flags
+
+
+def is_positional_capital(token: str, is_sentence_start: bool) -> bool:
+    """Tell whether a capital says nothing about the true case of a word."""
+    return is_sentence_start and casing.classify(token) is casing.CasingClass.TITLE
+
+
+def informative_runs(
+    line: str, tokenizer: tokenization.Tokenizer
+) -> Iterator[list[str]]:
+    """Yield the stretches of a line whose casing can be learned from.
+
+    Positional capitals are left out and end the current stretch, so no n-gram
+    crosses them. Lines entirely in upper case yield nothing.
+    """
+    if line.isupper():
+        return
+    tokens = split_tokens(line, tokenizer)
+    run: list[str] = []
+    for token, is_start in zip(tokens, flag_sentence_starts(tokens), strict=True):
+        if is_positional_capital(token, is_start):
+            if run:
+                yield run
+            run = []
+        else:
+            run.append(token)
+    if run:
+        yield run
+
+
+def _open_binary(path: Path) -> io.BufferedIOBase:
+    match path.suffix:
+        case ".gz":
+            return gzip.open(path, "rb")
+        case ".zst":
+            return compatibility.zstd.open(path, "rb")
+        case _:
+            return path.open("rb")

@@ -1,0 +1,146 @@
+[project]
+name = "casewise"
+version = "0.1.0"
+description = "Train language-agnostic truecasing models from large text corpora"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "The casewise contributors" }]
+keywords = ["truecasing", "truecaser", "capitalization", "nlp", "language-model"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Text Processing :: Linguistic",
+    "Typing :: Typed",
+]
+dependencies = [
+    "backports-zstd>=1.0.0; python_version < '3.14'",
+    "click>=8.5.0",
+    "numpy>=2.0.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "regex>=2023.8.8",
+    "typing-extensions>=4.6.1",
+]
+
+[project.optional-dependencies]
+train = ["duckdb>=1.3.0"]
+
+[project.scripts]
+casewise = "casewise.cli:main"
+
+[project.urls]
+Documentation = "https://dmar1n.github.io/casewise/"
+Source = "https://github.com/dmar1n/casewise"
+Changelog = "https://github.com/dmar1n/casewise/blob/main/CHANGELOG.md"
+Issues = "https://github.com/dmar1n/casewise/issues"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+xfail_strict = true
+
+[tool.mypy]
+strict = true
+files = ["."]
+
+[tool.bandit.assert_used]
+skips = ["*/tests/test_*.py"]
+
+[tool.ruff]
+line-length = 88
+src = ["src", "tests", "benchmarks"]
+
+[tool.ruff.lint]
+select = ["ANN", "B", "C4", "C90", "D", "E", "F", "I", "N", "PTH", "RET", "RUF", "S", "SIM", "UP", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "S101"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.tox]
+requires = ["tox>=4.22", "tox-uv>=1.40"]
+env_list = ["3.11", "3.12", "3.13", "3.14", "3.15", "lowest", "types", "checks", "docs"]
+labels = { test = ["3.11", "3.12", "3.13", "3.14", "3.15", "lowest"] }
+
+[tool.tox.env_run_base]
+description = "Run the test suite"
+runner = "uv-venv-lock-runner"
+# Test the package as users install it, not the source directory.
+package = "wheel"
+dependency_groups = ["test"]
+# Separate temporary directories let environments run in parallel.
+commands = [["pytest", "--basetemp={env_tmp_dir}", { replace = "posargs", extend = true }]]
+
+[tool.tox.env.lowest]
+description = "Run the test suite with the oldest supported dependencies"
+base_python = ["3.11"]
+runner = "uv-venv-runner"
+uv_resolution = "lowest-direct"
+extras = ["train"]
+dependency_groups = []
+deps = ["hypothesis>=6.177.3", "pytest>=9.2.0"]
+
+[tool.tox.env.types]
+description = "Check types on the oldest supported Python"
+base_python = ["3.11"]
+package = "editable"
+dependency_groups = ["dev"]
+commands = [["mypy", "--cache-dir={env_tmp_dir}/mypy"]]
+
+[tool.tox.env.checks]
+description = "Run linters, formatters and type checkers"
+package = "editable"
+dependency_groups = ["dev"]
+commands = [["pre-commit", "run", "--all-files"]]
+
+[tool.tox.env.docs]
+description = "Build the documentation and test its examples"
+dependency_groups = ["docs"]
+commands = [
+    ["sphinx-build", "--fail-on-warning", "--color", "-d", "{env_tmp_dir}/doctrees", "-b", "html", "docs/source", "docs/build/html"],
+    ["sphinx-build", "--fail-on-warning", "--color", "-d", "{env_tmp_dir}/doctrees", "-b", "doctest", "docs/source", "docs/build/doctest"],
+    ["python", "-c", "from pathlib import Path; print('Documentation:', Path('docs/build/html/index.html').resolve().as_uri())"],
+]
+
+[dependency-groups]
+dev = [
+    { include-group = "docs" },
+    { include-group = "test" },
+    { include-group = "tox" },
+    "bandit>=1.9.4",
+    "mypy>=2.5.0",
+    "pre-commit>=4.7.0",
+    "ruff>=0.17.8",
+    "types-regex>=2026.12.19.20261222",
+]
+# Older versions of Python only get versions of Sphinx with known vulnerabilities.
+docs = [
+    "myst-parser>=5.2.1; python_version >= '3.13'",
+    "sphinx>=9.2.0; python_version >= '3.13'",
+    "casewise[train]",
+]
+test = [
+    "hypothesis>=6.177.3",
+    "pytest>=9.2.0",
+    "casewise[train]",
+]
+tox = [
+    "tox>=4.71.1",
+    "tox-uv>=1.40.1",
+]
