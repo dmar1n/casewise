@@ -1,4 +1,6 @@
 import concurrent.futures
+import datetime
+import importlib.metadata
 import json
 import multiprocessing
 import sys
@@ -8,9 +10,11 @@ from pathlib import Path
 import pytest
 
 import casewise
+from casewise import training
 from tests import conftest
 
 LIMITS = casewise.ResourceLimits(workers=1)
+TRAINING_DATE = datetime.date(2026, 1, 31)
 
 
 class WhitespaceTokenizer:
@@ -34,10 +38,16 @@ def corpus_path(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.fixture
+def fixed_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(training, "current_date", lambda: TRAINING_DATE)
+
+
 def _read_files(directory: Path) -> dict[str, bytes]:
     return {path.name: path.read_bytes() for path in directory.iterdir()}
 
 
+@pytest.mark.usefixtures("fixed_date")
 def test_workers_and_block_size_do_not_change_the_model(
     tmp_path: Path, corpus_path: Path
 ) -> None:
@@ -47,6 +57,34 @@ def test_workers_and_block_size_do_not_change_the_model(
     casewise.train([corpus_path], tmp_path / "many", limits=parallel)
 
     assert _read_files(tmp_path / "one") == _read_files(tmp_path / "many")
+
+
+@pytest.mark.usefixtures("fixed_date")
+def test_metadata_tells_where_a_model_comes_from(tmp_path: Path) -> None:
+    corpus_path = tmp_path / "corpus.txt"
+    lines = [
+        # "The" could owe its capital to its position. Numbers and marks are not words.
+        "The 25 cars, red cars",
+        "",
+        "BREAKING NEWS",
+        "we met Bob",
+    ]
+    corpus_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    config = casewise.TrainingConfig(min_word_count=2)
+
+    casewise.train([corpus_path], tmp_path / "model", config, limits=LIMITS)
+
+    metadata = json.loads((tmp_path / "model/metadata.json").read_text())
+    assert metadata["format_version"] == 4
+    assert metadata["casewise_version"] == importlib.metadata.version("casewise")
+    assert metadata["training_date"] == "2026-01-31"
+    assert metadata["statistics"] == {
+        "lines": 3,
+        "words": 9,
+        "learned_words": 6,
+        "vocabulary_size": 1,  # cars
+        "rare_words": 4,  # red, we, met, Bob
+    }
 
 
 def test_existing_model_is_kept_unless_overwriting(
@@ -86,7 +124,7 @@ def test_failed_training_leaves_nothing_behind(tmp_path: Path) -> None:
         casewise.train([corpus_path], tmp_path / "model", limits=limits)
 
     assert not (tmp_path / "model").exists()
-    assert list(work_dir.iterdir()) == []
+    assert not list(work_dir.iterdir())
 
 
 def test_empty_corpus_is_an_error(tmp_path: Path) -> None:
@@ -162,6 +200,20 @@ def test_models_from_before_rare_words_still_load(tmp_path: Path) -> None:
     model = casewise.Truecaser.load(model_path)
     assert model.truecase("in new york") == "in New York"
     assert not model.is_known("Barcelona")
+
+
+def test_models_from_before_the_training_details_still_load(
+    tmp_path: Path, corpus_path: Path
+) -> None:
+    model_path = tmp_path / "model"
+    casewise.train([corpus_path], model_path, limits=LIMITS)
+    metadata_path = model_path / "metadata.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    for name in ("casewise_version", "training_date", "statistics"):
+        del metadata[name]
+    metadata_path.write_text(json.dumps(metadata | {"format_version": 3}))
+
+    assert casewise.Truecaser.load(model_path).truecase("in new york") == "in New York"
 
 
 KNESER_NEY_CONFIGS = [

@@ -67,6 +67,11 @@ def split_tokens(text: str, tokenizer: tokenization.Tokenizer) -> list[str]:
     return [text[start:end] for start, end in tokenizer.find_spans(text)]
 
 
+def is_word(token: str) -> bool:
+    """Tell words from numbers and punctuation, which have no casing to learn."""
+    return any(map(str.isalpha, token)) and not token.isnumeric()
+
+
 def flag_sentence_starts(tokens: Sequence[str]) -> list[bool]:
     """Mark the words whose position alone could explain a capital.
 
@@ -90,17 +95,18 @@ def is_positional_capital(token: str, is_sentence_start: bool) -> bool:
     return is_sentence_start and casing.classify(token) is casing.CasingClass.TITLE
 
 
-def informative_runs(
-    line: str, tokenizer: tokenization.Tokenizer
-) -> Iterator[list[str]]:
+def informative_runs(line: str, tokens: Sequence[str]) -> Iterator[list[str]]:
     """Yield the stretches of a line whose casing can be learned from.
 
     Positional capitals are left out and end the current stretch, so no n-gram
     crosses them. Lines entirely in upper case yield nothing.
+
+    Args:
+        line: The complete line.
+        tokens: The tokens of the line, from `split_tokens`.
     """
     if line.isupper():
         return
-    tokens = split_tokens(line, tokenizer)
     run: list[str] = []
     for token, is_start in zip(tokens, flag_sentence_starts(tokens), strict=True):
         if is_positional_capital(token, is_start):

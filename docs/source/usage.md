@@ -73,6 +73,16 @@ The defaults are a good start. These options are worth knowing:
 
 A model is a directory. To share it, copy the whole directory. Loading a model never runs code from it.
 
+The file `metadata.json` in this directory tells where a model comes from: the version of casewise, the training date in UTC and the settings. Under `statistics`, it also shows how much text the model has seen:
+
+| Entry | Meaning |
+| --- | --- |
+| `lines` | Lines of the corpus that are not blank |
+| `words` | Words of the corpus, without numbers and punctuation |
+| `learned_words` | Words whose casing was useful for training. The others are capitals at the start of a sentence and lines entirely in upper case |
+| `vocabulary_size` | Forms of words whose context the model knows |
+| `rare_words` | Forms of words of which the model only remembers the casing |
+
 ```{warning}
 A model contains words and short phrases from its corpus, including words that occur only once. Some of them are stored as readable text. Do not publish a model that was trained on confidential text.
 ```

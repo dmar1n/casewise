@@ -6,9 +6,8 @@ sizes here are part of the model format.
 
 from typing import Final
 
-MODEL_FORMAT_VERSION: Final = 3
-# Version 1 had no smoothing setting. The default stands for what it always did.
-READABLE_FORMAT_VERSIONS: Final = (1, 2, 3)
+MODEL_FORMAT_VERSION: Final = 4
+READABLE_FORMAT_VERSIONS: Final = (1, 2, 3, 4)
 RARE_WORDS_FORMAT_VERSION: Final = 3
 """First version that remembers the casing of rare words."""
 

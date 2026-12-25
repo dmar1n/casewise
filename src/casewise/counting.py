@@ -1,6 +1,7 @@
 """Counting words and n-grams within one block of text."""
 
 import collections
+import dataclasses
 from collections.abc import Mapping
 from typing import TypeAlias
 
@@ -12,17 +13,55 @@ from casewise import constants, corpus, language_model, tokenization, vocabulary
 NgramCounts: TypeAlias = tuple[language_model.NgramKeys, npt.NDArray[np.int64]]
 
 
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class TextSummary:
+    """Size of one block of text, or of several added together.
+
+    Attributes:
+        lines: Lines that are not blank.
+        words: Words, without numbers and punctuation.
+        learned_words: Those of `words` whose casing is informative.
+    """
+
+    lines: int = 0
+    words: int = 0
+    learned_words: int = 0
+
+    def __add__(self, other: "TextSummary") -> "TextSummary":
+        """Return the size of both texts together."""
+        return TextSummary(
+            lines=self.lines + other.lines,
+            words=self.words + other.words,
+            learned_words=self.learned_words + other.learned_words,
+        )
+
+
 def count_words(
     block: bytes, tokenizer: tokenization.Tokenizer
-) -> collections.Counter[str]:
-    """Count the surface forms of a block, leaving out numbers."""
+) -> tuple[collections.Counter[str], TextSummary]:
+    """Count the informative surface forms of a block, leaving out numbers.
+
+    Returns:
+        The counts, and the size of the whole block to compare them with.
+    """
+    lines = 0
+    all_counts: collections.Counter[str] = collections.Counter()
     counts: collections.Counter[str] = collections.Counter()
     for line in corpus.decode_lines(block):
-        for run in corpus.informative_runs(line, tokenizer):
+        if line.strip():
+            lines += 1
+        tokens = corpus.split_tokens(line, tokenizer)
+        all_counts.update(tokens)
+        for run in corpus.informative_runs(line, tokens):
             counts.update(run)
     for number in [word for word in counts if word.isnumeric()]:
         del counts[number]
-    return counts
+    summary = TextSummary(
+        lines=lines,
+        words=_sum_words(all_counts),
+        learned_words=_sum_words(counts),
+    )
+    return counts, summary
 
 
 def count_ngrams(
@@ -45,7 +84,8 @@ def count_ngrams(
     known_ids = dict(word_ids)
     sequence: list[int] = []
     for line in corpus.decode_lines(block):
-        for run in corpus.informative_runs(line, tokenizer):
+        tokens = corpus.split_tokens(line, tokenizer)
+        for run in corpus.informative_runs(line, tokens):
             for token in run:
                 word_id = known_ids.get(token)
                 if word_id is None:
@@ -55,6 +95,10 @@ def count_ngrams(
             sequence.append(constants.NO_WORD_ID)
     ids = np.array(sequence, dtype=np.int64)
     return [_count_windows(ids, length) for length in range(1, order + 1)]
+
+
+def _sum_words(counts: Mapping[str, int]) -> int:
+    return sum(count for token, count in counts.items() if corpus.is_word(token))
 
 
 def _count_windows(ids: language_model.WordIds, length: int) -> NgramCounts:

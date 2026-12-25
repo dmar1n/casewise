@@ -53,7 +53,9 @@ def test_replacing_tokens_with_themselves_restores_the_text(text: str) -> None:
 def test_informative_runs_leave_out_positional_capitals(
     line: str, expected: list[list[str]]
 ) -> None:
-    assert list(corpus.informative_runs(line, TOKENIZER)) == expected
+    tokens = corpus.split_tokens(line, TOKENIZER)
+
+    assert list(corpus.informative_runs(line, tokens)) == expected
 
 
 @pytest.mark.parametrize(("name", "compress"), WRITERS)

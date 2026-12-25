@@ -4,6 +4,14 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- The file `metadata.json` of a model now records the version of casewise, the training date and the size of the corpus and the vocabulary.
+
+### Changed
+
+- The model format has a new version. Existing models still work, but casewise 0.1.0 cannot load new ones.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added

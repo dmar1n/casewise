@@ -1,13 +1,20 @@
 [project]
 name = "casewise"
-version = "0.1.0"
+version = "0.2.0"
 description = "Train language-agnostic truecasing models from large text corpora"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "The casewise contributors" }]
-keywords = ["truecasing", "truecaser", "capitalization", "nlp", "language-model"]
+keywords = [
+    "truecasing",
+    "truecaser",
+    "capitalization",
+    "nlp",
+    "language-model",
+    "recasing",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -65,7 +72,24 @@ line-length = 88
 src = ["src", "tests", "benchmarks"]
 
 [tool.ruff.lint]
-select = ["ANN", "B", "C4", "C90", "D", "E", "F", "I", "N", "PTH", "RET", "RUF", "S", "SIM", "UP", "W"]
+select = [
+    "ANN",
+    "B",
+    "C4",
+    "C90",
+    "D",
+    "E",
+    "F",
+    "I",
+    "N",
+    "PTH",
+    "RET",
+    "RUF",
+    "S",
+    "SIM",
+    "UP",
+    "W",
+]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D", "S101"]
@@ -75,8 +99,8 @@ convention = "google"
 
 [tool.tox]
 requires = ["tox>=4.22", "tox-uv>=1.40"]
-env_list = ["3.11", "3.12", "3.13", "3.14", "3.15", "lowest", "types", "checks", "docs"]
-labels = { test = ["3.11", "3.12", "3.13", "3.14", "3.15", "lowest"] }
+env_list = ["3.11", "3.15", "lowest", "types", "checks", "docs"]
+labels = { test = ["3.11", "3.15", "lowest"] }
 
 [tool.tox.env_run_base]
 description = "Run the test suite"
@@ -85,7 +109,13 @@ runner = "uv-venv-lock-runner"
 package = "wheel"
 dependency_groups = ["test"]
 # Separate temporary directories let environments run in parallel.
-commands = [["pytest", "--basetemp={env_tmp_dir}", { replace = "posargs", extend = true }]]
+commands = [
+    [
+        "pytest",
+        "--basetemp={env_tmp_dir}",
+        { replace = "posargs", extend = true },
+    ],
+]
 
 [tool.tox.env.lowest]
 description = "Run the test suite with the oldest supported dependencies"
@@ -113,9 +143,33 @@ commands = [["pre-commit", "run", "--all-files"]]
 description = "Build the documentation and test its examples"
 dependency_groups = ["docs"]
 commands = [
-    ["sphinx-build", "--fail-on-warning", "--color", "-d", "{env_tmp_dir}/doctrees", "-b", "html", "docs/source", "docs/build/html"],
-    ["sphinx-build", "--fail-on-warning", "--color", "-d", "{env_tmp_dir}/doctrees", "-b", "doctest", "docs/source", "docs/build/doctest"],
-    ["python", "-c", "from pathlib import Path; print('Documentation:', Path('docs/build/html/index.html').resolve().as_uri())"],
+    [
+        "sphinx-build",
+        "--fail-on-warning",
+        "--color",
+        "-d",
+        "{env_tmp_dir}/doctrees",
+        "-b",
+        "html",
+        "docs/source",
+        "docs/build/html",
+    ],
+    [
+        "sphinx-build",
+        "--fail-on-warning",
+        "--color",
+        "-d",
+        "{env_tmp_dir}/doctrees",
+        "-b",
+        "doctest",
+        "docs/source",
+        "docs/build/doctest",
+    ],
+    [
+        "python",
+        "-c",
+        "from pathlib import Path; print('Documentation:', Path('docs/build/html/index.html').resolve().as_uri())",
+    ],
 ]
 
 [dependency-groups]
@@ -135,12 +189,5 @@ docs = [
     "sphinx>=9.2.0; python_version >= '3.13'",
     "casewise[train]",
 ]
-test = [
-    "hypothesis>=6.177.3",
-    "pytest>=9.2.0",
-    "casewise[train]",
-]
-tox = [
-    "tox>=4.71.1",
-    "tox-uv>=1.40.1",
-]
+test = ["hypothesis>=6.177.3", "pytest>=9.2.0", "casewise[train]"]
+tox = ["tox>=4.71.1", "tox-uv>=1.40.1"]

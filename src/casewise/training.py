@@ -2,7 +2,9 @@
 
 import contextlib
 import dataclasses
+import datetime
 import functools
+import importlib.metadata
 import itertools
 import logging
 import tempfile
@@ -41,12 +43,14 @@ class CountedCorpus:
         word_counts: Counts of all surface forms, including those that are too rare for
             the vocabulary.
         tokenizer_name: Tokenizer the corpus was split with.
+        summary: Size of the corpus.
     """
 
     store: aggregation.CountStore
     words: Sequence[str]
     word_counts: Mapping[str, int]
     tokenizer_name: str
+    summary: counting.TextSummary
 
 
 def train(
@@ -126,7 +130,7 @@ def count_corpus(
                     queue_size=workers * limits.queued_blocks_per_worker,
                 )
                 _LOGGER.info("Counting words")
-                run_on_blocks(
+                summaries = run_on_blocks(
                     functools.partial(
                         _count_block_words, tokenizer=tokenizer, directory=work_dir
                     )
@@ -146,18 +150,28 @@ def count_corpus(
                 )
             _LOGGER.info("Merging n-grams")
             store.merge_ngrams(config.order)
-            yield CountedCorpus(store, words, word_counts, tokenizer.name)
+            yield CountedCorpus(
+                store,
+                words,
+                word_counts,
+                tokenizer.name,
+                sum(summaries, start=counting.TextSummary()),
+            )
 
 
 def _choose_vocabulary(word_counts: Mapping[str, int], min_count: int) -> list[str]:
-    frequent_words = {
+    if frequent_words := {
         word: count for word, count in word_counts.items() if count >= min_count
-    }
-    if not frequent_words:
-        raise exceptions.CorpusError(
-            "The corpus has no words that occur often enough to learn from"
-        )
-    return vocabulary.sort_words(frequent_words)
+    }:
+        return vocabulary.sort_words(frequent_words)
+    raise exceptions.CorpusError(
+        "The corpus has no words that occur often enough to learn from"
+    )
+
+
+def current_date() -> datetime.date:
+    """Return the day in UTC, which does not depend on the settings of the machine."""
+    return datetime.datetime.now(datetime.UTC).date()
 
 
 def build_model(
@@ -210,9 +224,17 @@ def build_model(
         weights = _estimate_weights(store, config)
         ngram_tables = tuple(store.ngram_table(selection) for selection in selections)
         kneser_ney = None
+    rare_words = vocabulary.choose_rare_words(counted_corpus.word_counts, words, config)
     return storage.SavedModel(
         metadata=models.ModelMetadata(
+            casewise_version=importlib.metadata.version("casewise"),
+            training_date=current_date(),
             tokenizer_name=counted_corpus.tokenizer_name,
+            statistics=models.TrainingStatistics(
+                **dataclasses.asdict(counted_corpus.summary),
+                vocabulary_size=len(words),
+                rare_words=len(rare_words),
+            ),
             config=config,
             weights=weights,
             capital_patterns=casing.learn_capital_patterns(
@@ -223,9 +245,7 @@ def build_model(
             ),
         ),
         words=list(words),
-        rare_words=vocabulary.choose_rare_words(
-            counted_corpus.word_counts, words, config
-        ),
+        rare_words=rare_words,
         word_frequencies=word_frequencies,
         ngram_tables=ngram_tables,
         kneser_ney=kneser_ney,
@@ -275,9 +295,11 @@ def _estimate_kneser_ney(
 
 def _count_block_words(
     index: int, block: bytes, *, tokenizer: tokenization.Tokenizer, directory: Path
-) -> None:
-    counts = counting.count_words(block, tokenizer)
+) -> counting.TextSummary:
+    """Save the word counts of a block and return its size."""
+    counts, summary = counting.count_words(block, tokenizer)
     aggregation.write_word_counts(counts, directory, index)
+    return summary
 
 
 def _count_block_ngrams(
