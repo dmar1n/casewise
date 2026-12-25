@@ -1,6 +1,6 @@
 [project]
 name = "casewise"
-version = "0.2.0"
+version = "0.3.0"
 description = "Train language-agnostic truecasing models from large text corpora"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -28,7 +28,9 @@ A model learns from text with correct casing and one sentence per line. Download
 $ casewise train corpus.txt --model example.model --min-word-count 1
 ```
 
-This creates a directory named `example.model`. By default, the model learns the context only of words that occur at least four times. That is sensible for a large corpus but not for 16 sentences, so `--min-word-count 1` includes every word.
+This creates a directory named `example.model`, with all the necessary files to run the model on new text.
+
+By default, the model learns the context only of words that occur at least four times. That is sensible for a large corpus but not for 16 sentences, so `--min-word-count 1` includes every word.
 
 ## Restore some text
 
@@ -56,14 +58,16 @@ from pathlib import Path
 import casewise
 
 if __name__ == "__main__":
-    casewise.train(
-        [Path("corpus.txt")],
-        Path("python-example.model"),
-        casewise.TrainingConfig(min_word_count=1),
-    )
-    model = casewise.Truecaser.load(Path("python-example.model"))
+    corpus = Path("corpus.txt")
+    model_dir = Path("python-example.model")
+    config = casewise.TrainingConfig(min_word_count=1)
+
+    casewise.train([corpus], model_dir, config)
+    model = casewise.Truecaser.load(model_dir)
     print(model.truecase("WE LIVE IN NEW YORK"))
 ```
+
+Output:
 
 ```{testoutput}
 we live in New York

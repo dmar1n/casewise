@@ -12,8 +12,6 @@ Add `--help` or `-h` to any command to see its options.
 | 1 | Something went wrong while the command ran, or you stopped it with {kbd}`Ctrl+C` |
 | 2 | The command was not understood: an option is unknown, missing or out of range, or an input file does not exist |
 
-Error messages go to standard error, so they never mix with the restored text.
-
 These options go before the command:
 
 | Option | Meaning |

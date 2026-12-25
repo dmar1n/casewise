@@ -25,7 +25,6 @@ from casewise import (
 
 _LOGGER: Final = logging.getLogger("casewise")
 _HASH_BYTES: Final = 8
-# Higher levels take much longer and hardly make the files smaller.
 _COMPRESSION_LEVEL: Final = 6
 
 
