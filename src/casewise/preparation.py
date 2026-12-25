@@ -3,6 +3,7 @@
 import collections
 import dataclasses
 import functools
+import gzip
 import hashlib
 import itertools
 import logging
@@ -14,7 +15,6 @@ from typing import Final
 from casewise import (
     aggregation,
     casing,
-    compatibility,
     constants,
     corpus,
     exceptions,
@@ -25,6 +25,8 @@ from casewise import (
 
 _LOGGER: Final = logging.getLogger("casewise")
 _HASH_BYTES: Final = 8
+# Higher levels take much longer and hardly make the files smaller.
+_COMPRESSION_LEVEL: Final = 6
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -92,10 +94,10 @@ def prepare(
     the same text always gives the same files.
 
     Args:
-        raw_paths: UTF-8 text with one sentence per line, as plain, ``.gz`` or
-            ``.zst`` files.
-        output_path: Directory to create. It will contain ``train.txt.zst``,
-            ``validation.txt.zst`` and ``test.txt.zst``. A file whose share is 0 is
+        raw_paths: UTF-8 text with one sentence per line, as plain or ``.gz``
+            files.
+        output_path: Directory to create. It will contain ``train.txt.gz``,
+            ``validation.txt.gz`` and ``test.txt.gz``. A file whose share is 0 is
             left out.
         config: How to divide the sentences.
         limits: Machine resources to use.
@@ -217,7 +219,10 @@ def _write_files(
     with storage.create_directory(output_path) as new_path:
         for name, size in sizes.items():
             if size:
-                with compatibility.zstd.open(new_path / name, "wb") as file:
+                # Without a timestamp, the same text always gives the same files.
+                with gzip.GzipFile(
+                    new_path / name, "wb", _COMPRESSION_LEVEL, mtime=0
+                ) as file:
                     file.writelines(
                         f"{sentence}\n".encode()
                         for sentence in itertools.islice(sentences, size)

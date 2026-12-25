@@ -35,6 +35,7 @@ model.truecase(line.lower())
 - `Preparing and training need DuckDB, which is not installed`: Install casewise with its `train` extra. See [Getting started](getting-started.md#install).
 - `The corpus has no words that occur often enough to learn from`: The corpus is empty or very small, or all of it is in capitals. For a small corpus, try `--min-word-count 1`.
 - `The corpus is not valid UTF-8 near ...`: The file uses another encoding. If you know which one, convert it, for example with `iconv -f ISO-8859-1 -t UTF-8 old.txt > corpus.txt`.
+- `Cannot read ...: .zst files are not supported`: casewise 0.1.0 could read and write these files. Convert them, for example with `zstd -dc train.txt.zst | gzip > train.txt.gz`.
 - `File ... does not exist` or `Directory ... does not exist`: Check the path. It is relative to the directory you run the command in.
 - `Cannot load a model from ...`: The directory is not a model, or the model is incomplete. Copy the whole directory, not single files.
 - `The model needs the tokenizer ...`: Load the model with the tokenizer it was trained with. See [Use your own tokenizer](usage.md#use-your-own-tokenizer).

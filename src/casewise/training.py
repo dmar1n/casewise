@@ -70,7 +70,7 @@ def train(
 
     Args:
         corpus_paths: Correctly cased UTF-8 text with one sentence per line, as
-            plain, ``.gz`` or ``.zst`` files.
+            plain or ``.gz`` files.
         model_path: Directory to create for the model.
         config: Settings that affect the model.
         tokenizer: Replacement for the default tokenizer. It must be picklable, and is

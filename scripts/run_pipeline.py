@@ -1,7 +1,7 @@
 """Example of using casewise from Python: from raw text to a tested model.
 
 Works for any language. The raw text needs correct casing and one sentence per line, as
-plain, ``.gz`` or ``.zst`` files. The settings come from ``config/config.json`` in the
+plain or ``.gz`` files. The settings come from ``config/config.json`` in the
 current directory, if it exists.
 
 Example:
@@ -9,20 +9,15 @@ Example:
 """
 
 import argparse
+import gzip
 import itertools
 import logging
 import shutil
-import sys
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Final, TextIO
 
 import casewise
-
-if sys.version_info >= (3, 14):
-    from compression import zstd
-else:
-    from backports import zstd
 
 _LOGGER: Final = logging.getLogger("run_pipeline")
 _EXAMPLE_COUNT: Final = 5
@@ -118,7 +113,7 @@ class Runner:
         """Train a model on the prepared text."""
         _LOGGER.info("Training %s", model_path.name)
         casewise.train(
-            [self.data_path / "train.txt.zst"],
+            [self.data_path / "train.txt.gz"],
             model_path,
             config,
             limits=self._settings.resources,
@@ -134,8 +129,8 @@ class Runner:
         """
         _LOGGER.info("Looking for the best settings")
         report = casewise.optimise(
-            [self.data_path / "train.txt.zst"],
-            [self.data_path / "validation.txt.zst"],
+            [self.data_path / "train.txt.gz"],
+            [self.data_path / "validation.txt.gz"],
             self.results_path,
             self._settings.optimisation,
             config=self._settings.training,
@@ -183,8 +178,8 @@ class Runner:
             _LOGGER.info("Restored: %s", restored)
 
     def _open_test_text(self) -> TextIO:
-        path = self.data_path / "test.txt.zst"
-        return zstd.open(path, "rt", encoding="utf-8")
+        path = self.data_path / "test.txt.gz"
+        return gzip.open(path, "rt", encoding="utf-8")
 
 
 def main() -> None:

@@ -30,9 +30,9 @@ MAX_VOCABULARY_SIZE: Final = MAX_WORD_IDS - FIRST_WORD_ID
 NO_WORD_ID: Final = -1
 
 # Files written by `casewise.prepare`.
-TRAINING_FILE: Final = "train.txt.zst"
-VALIDATION_FILE: Final = "validation.txt.zst"
-TEST_FILE: Final = "test.txt.zst"
+TRAINING_FILE: Final = "train.txt.gz"
+VALIDATION_FILE: Final = "validation.txt.gz"
+TEST_FILE: Final = "test.txt.gz"
 
 DEFAULT_BLOCK_SIZE: Final = 16 * 1024 * 1024
 DEFAULT_LINES_PER_BATCH: Final = 256

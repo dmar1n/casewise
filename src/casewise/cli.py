@@ -104,7 +104,7 @@ def main(
     nargs=-1,
     required=True,
     type=_INPUT_FILE,
-    help="UTF-8 text with one sentence per line (plain, .gz or .zst).",
+    help="UTF-8 text with one sentence per line (plain or .gz).",
 )
 @click.option(
     "--output",
@@ -169,7 +169,7 @@ def _prepare(
     nargs=-1,
     required=True,
     type=_INPUT_FILE,
-    help="UTF-8 text with one sentence per line (plain, .gz or .zst).",
+    help="UTF-8 text with one sentence per line (plain or .gz).",
 )
 @click.option(
     "--model",

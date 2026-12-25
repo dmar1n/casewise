@@ -6,12 +6,7 @@ import sys
 from collections.abc import Iterable, Iterator
 from typing import TypeVar
 
-if sys.version_info >= (3, 14):
-    from compression import zstd
-else:
-    from backports import zstd
-
-__all__ = ["batched", "count_available_cpus", "zstd"]
+__all__ = ["batched", "count_available_cpus"]
 
 _Item = TypeVar("_Item")
 

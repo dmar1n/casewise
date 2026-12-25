@@ -8,14 +8,13 @@ from pathlib import Path
 import pytest
 from click import testing
 
-from casewise import cli, compatibility, truecaser
+from casewise import cli, truecaser
 from tests import conftest
 
 TEXT = "\n".join(conftest.CONTEXT_CORPUS * conftest.REPETITIONS).encode()
 FORMATS: list[tuple[str, Callable[[bytes], bytes]]] = [
     ("corpus.txt", bytes),
     ("corpus.txt.gz", gzip.compress),
-    ("corpus.txt.zst", compatibility.zstd.compress),
 ]
 
 
@@ -59,8 +58,8 @@ def test_prepared_files_can_be_used_for_training_and_evaluation() -> None:
     prepared = run(
         "prepare", "raw.txt", "--output=data", "--test-share=0.1", "--workers=1"
     )
-    trained = run("train", "data/train.txt.zst", "--model=model", "--workers=1")
-    evaluated = run("evaluate", "data/test.txt.zst", "--model=model")
+    trained = run("train", "data/train.txt.gz", "--model=model", "--workers=1")
+    evaluated = run("evaluate", "data/test.txt.gz", "--model=model")
 
     assert prepared.exit_code == 0
     assert prepared.stdout == (

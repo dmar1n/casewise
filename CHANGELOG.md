@@ -11,6 +11,11 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ### Changed
 
 - The model format has a new version. Existing models still work, but casewise 0.1.0 cannot load new ones.
+- `casewise prepare` writes `.txt.gz` instead of `.txt.zst` files.
+
+### Removed
+
+- Support for `.zst` files, and with it the dependency `backports-zstd`. Convert existing files, for example with `zstd -dc train.txt.zst | gzip > train.txt.gz`.
 
 ## [0.1.0] - 2026-12-25
 

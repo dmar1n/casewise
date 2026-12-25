@@ -32,12 +32,12 @@ If you only use models that are already trained, `pip install casewise` is enoug
 
 ## Use
 
-You need correctly cased UTF-8 text with one sentence per line, as plain text, `.gz` or `.zst`.
+You need correctly cased UTF-8 text with one sentence per line, as plain text or `.gz`.
 
 ```console
 casewise prepare raw.txt --output data
-casewise train data/train.txt.zst --model english.model
-casewise evaluate data/test.txt.zst --model english.model
+casewise train data/train.txt.gz --model english.model
+casewise evaluate data/test.txt.gz --model english.model
 echo "she moved to new york" | casewise apply --model english.model
 ```
 
@@ -50,7 +50,7 @@ import casewise
 
 if __name__ == "__main__":  # Training starts several processes.
     casewise.prepare([Path("raw.txt")], Path("data"))
-    casewise.train([Path("data/train.txt.zst")], Path("english.model"))
+    casewise.train([Path("data/train.txt.gz")], Path("english.model"))
 
     model = casewise.Truecaser.load(Path("english.model"))
     print(model.truecase("she moved to new york", capitalize_first=True))

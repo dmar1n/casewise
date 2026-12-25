@@ -9,7 +9,7 @@ from typing import Final
 
 import regex
 
-from casewise import casing, compatibility, constants, exceptions, tokenization
+from casewise import casing, constants, exceptions, tokenization
 
 # A capital is also expected after a colon and inside an opening quotation mark.
 # Apostrophes are left out because they mostly occur inside words.
@@ -24,11 +24,14 @@ _WORD_CHARACTER: Final = regex.compile(r"[\p{L}\p{N}]")
 def read_blocks(paths: Iterable[Path], block_size: int) -> Iterator[bytes]:
     """Read corpus files in blocks that always end at the end of a line.
 
-    Files ending in ``.gz`` or ``.zst`` are decompressed while reading.
+    Files ending in ``.gz`` are decompressed while reading.
 
     Args:
         paths: UTF-8 text files with one sentence per line.
         block_size: Approximate size of a block in bytes, after decompression.
+
+    Raises:
+        CorpusError: If a file ends in ``.zst``, which is not supported.
     """
     for path in paths:
         with _open_binary(path) as file:
@@ -124,6 +127,10 @@ def _open_binary(path: Path) -> io.BufferedIOBase:
         case ".gz":
             return gzip.open(path, "rb")
         case ".zst":
-            return compatibility.zstd.open(path, "rb")
+            # Read as plain text, it would look like a file with a wrong encoding.
+            raise exceptions.CorpusError(
+                f"Cannot read {path}: .zst files are not supported. "
+                "Decompress the file or convert it to .gz"
+            )
         case _:
             return path.open("rb")
