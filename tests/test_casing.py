@@ -76,6 +76,12 @@ def test_learn_capital_patterns_needs_enough_words() -> None:
     assert _learn_patterns(["IJsland", "IJssel"]) == {}
 
 
+def test_learn_capital_patterns_skips_words_whose_length_changes() -> None:
+    # The lower case of İ has two characters, so the capitals of these words no longer
+    # line up with the letters of their lookup keys.
+    assert _learn_patterns(["İZmir", "İZmit", "İZnik"]) == {}
+
+
 SENTENCE_START_CASES = [
     ("ijs", DUTCH_PATTERNS, "IJs"),
     ("bhfuil", IRISH_PATTERNS, "Bhfuil"),

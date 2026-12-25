@@ -60,6 +60,17 @@ testpaths = ["tests"]
 addopts = "--strict-markers --strict-config"
 xfail_strict = true
 
+[tool.coverage.run]
+branch = true
+source_pkgs = ["casewise"]
+# Much of the work happens in worker processes, which are not measured by default.
+concurrency = ["multiprocessing", "thread"]
+parallel = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
 [tool.mypy]
 strict = true
 files = ["."]
@@ -180,6 +191,7 @@ dev = [
     "bandit>=1.9.4",
     "mypy>=2.5.0",
     "pre-commit>=4.7.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
     "types-regex>=2026.12.19.20261222",
 ]
