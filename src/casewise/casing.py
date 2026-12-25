@@ -70,9 +70,7 @@ def classify(word: str) -> CasingClass:
         return CasingClass.LOWER
     if flags[0] and not any(flags[1:]):
         return CasingClass.TITLE
-    if all(flags):
-        return CasingClass.UPPER
-    return CasingClass.MIXED
+    return CasingClass.UPPER if all(flags) else CasingClass.MIXED
 
 
 def to_upper(key: str) -> str | None:

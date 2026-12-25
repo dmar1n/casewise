@@ -12,7 +12,7 @@ A model for real use takes five steps:
 
 ## Prepare the text
 
-You need correctly cased text in one language, with one sentence per line. It must be UTF-8, as plain text or as `.gz` or `.zst` files. Use text like the text you want to repair, and as much as you can get. There is no need to separate punctuation from words or to change the first word of a sentence.
+You need correctly cased text in one language, with one sentence per line. It must be UTF-8, as plain text or as `.gz` files. Use text like the text you want to repair, and as much as you can get. There is no need to separate punctuation from words or to change the first word of a sentence.
 
 ```console
 $ casewise prepare raw.txt --output data
@@ -22,9 +22,9 @@ This removes duplicates and lines without usable casing, shuffles the sentences 
 
 | File | Share | Purpose |
 |---|---|---|
-| `data/train.txt.zst` | 90% | Training |
-| `data/validation.txt.zst` | 5% | Comparing settings |
-| `data/test.txt.zst` | 5% | The final evaluation |
+| `data/train.txt.gz` | 90% | Training |
+| `data/validation.txt.gz` | 5% | Comparing settings |
+| `data/test.txt.gz` | 5% | The final evaluation |
 
 Two problems need your own judgement, because casewise cannot recognise them reliably:
 
@@ -48,7 +48,7 @@ if __name__ == "__main__":
 ## Train a model
 
 ```console
-$ casewise train data/train.txt.zst --model english.model
+$ casewise train data/train.txt.gz --model english.model
 ```
 
 ```{testcode}
@@ -73,6 +73,16 @@ The defaults are a good start. These options are worth knowing:
 
 A model is a directory. To share it, copy the whole directory. Loading a model never runs code from it.
 
+The file `metadata.json` in this directory tells where a model comes from: the version of casewise, the training date in UTC and the settings. Under `statistics`, it also shows how much text the model has seen:
+
+| Entry | Meaning |
+| --- | --- |
+| `lines` | Lines of the corpus that are not blank |
+| `words` | Words of the corpus, without numbers and punctuation |
+| `learned_words` | Words whose casing was useful for training. The others are capitals at the start of a sentence and lines entirely in upper case |
+| `vocabulary_size` | Forms of words whose context the model knows |
+| `rare_words` | Forms of words of which the model only remembers the casing |
+
 ```{warning}
 A model contains words and short phrases from its corpus, including words that occur only once. Some of them are stored as readable text. Do not publish a model that was trained on confidential text.
 ```
@@ -82,7 +92,7 @@ A model contains words and short phrases from its corpus, including words that o
 Training works on text that does not fit in memory, by using temporary files. Put them on a fast disk with enough space, and use fewer processes if memory runs out:
 
 ```console
-$ casewise train corpus.txt.zst --model english.model --work-dir /fast-disk/tmp --workers 4 --memory-limit 6GB
+$ casewise train corpus.txt.gz --model english.model --work-dir /fast-disk/tmp --workers 4 --memory-limit 6GB
 ```
 
 `--memory-limit` applies to the step that adds up the counts. The counting processes need memory in addition. None of these options changes the model. See the [benchmarks](https://github.com/dmar1n/casewise/blob/main/benchmarks/README.md) for the time and space to expect.
@@ -92,7 +102,7 @@ $ casewise train corpus.txt.zst --model english.model --work-dir /fast-disk/tmp 
 The best settings depend on your text. `optimise` tries 156 combinations and shows the most accurate models for their size:
 
 ```console
-$ casewise optimise data/train.txt.zst --validation data/validation.txt.zst --output results
+$ casewise optimise data/train.txt.gz --validation data/validation.txt.gz --output results
 ```
 
 A star in the table means that the difference from the most accurate model could be chance:
@@ -103,7 +113,7 @@ A star in the table means that the difference from the most accurate model could
 Then train the model you chose with its settings file:
 
 ```console
-$ casewise --config results/2.json train data/train.txt.zst --model final.model
+$ casewise --config results/2.json train data/train.txt.gz --model final.model
 ```
 
 `results/all.csv` lists all models that were tried. To try other values, change the section `optimisation` in your [settings](settings.md). In Python, use {py:obj}`casewise.optimise`.
@@ -153,7 +163,7 @@ Path("input.txt").write_text("WE LIVE IN NEW YORK\nthe eu needs new cars\n")
 '95.45%'
 ```
 
-`casewise.evaluate` takes lines of text. To read a `.zst` file, use `compression.zstd.open` in Python 3.14 and newer, or `backports.zstd.open`, which casewise installs, in older versions.
+`casewise.evaluate` takes lines of text. To read a `.gz` file, use `gzip.open(path, "rt", encoding="utf-8")`.
 
 ## Restore text
 

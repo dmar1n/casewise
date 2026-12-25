@@ -144,6 +144,8 @@ DISCOUNT_CASES = [
     ((0, 0, 7, 1), smoothing.Discounts(one=0.5, two=0.5, more=0.5)),
     # A formula that would give no discount at all is not used.
     ((2, 9, 1, 0), smoothing.Discounts(one=0.1, two=1.9666666666666668, more=3.0)),
+    # Without n-grams that occur three times, there is nothing to divide by.
+    ((4, 2, 0, 1), smoothing.Discounts(one=0.5, two=2.0, more=0.5)),
     ((1, 1, 6, 1), smoothing.Discounts(one=1 / 3, two=0.5, more=3 - 4 / 18)),
 ]
 

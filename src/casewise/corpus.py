@@ -9,7 +9,7 @@ from typing import Final
 
 import regex
 
-from casewise import casing, compatibility, constants, exceptions, tokenization
+from casewise import casing, constants, exceptions, tokenization
 
 # A capital is also expected after a colon and inside an opening quotation mark.
 # Apostrophes are left out because they mostly occur inside words.
@@ -24,11 +24,14 @@ _WORD_CHARACTER: Final = regex.compile(r"[\p{L}\p{N}]")
 def read_blocks(paths: Iterable[Path], block_size: int) -> Iterator[bytes]:
     """Read corpus files in blocks that always end at the end of a line.
 
-    Files ending in ``.gz`` or ``.zst`` are decompressed while reading.
+    Files ending in ``.gz`` are decompressed while reading.
 
     Args:
         paths: UTF-8 text files with one sentence per line.
         block_size: Approximate size of a block in bytes, after decompression.
+
+    Raises:
+        CorpusError: If a file ends in ``.zst``, which is not supported.
     """
     for path in paths:
         with _open_binary(path) as file:
@@ -67,6 +70,11 @@ def split_tokens(text: str, tokenizer: tokenization.Tokenizer) -> list[str]:
     return [text[start:end] for start, end in tokenizer.find_spans(text)]
 
 
+def is_word(token: str) -> bool:
+    """Tell words from numbers and punctuation, which have no casing to learn."""
+    return any(map(str.isalpha, token)) and not token.isnumeric()
+
+
 def flag_sentence_starts(tokens: Sequence[str]) -> list[bool]:
     """Mark the words whose position alone could explain a capital.
 
@@ -90,17 +98,18 @@ def is_positional_capital(token: str, is_sentence_start: bool) -> bool:
     return is_sentence_start and casing.classify(token) is casing.CasingClass.TITLE
 
 
-def informative_runs(
-    line: str, tokenizer: tokenization.Tokenizer
-) -> Iterator[list[str]]:
+def informative_runs(line: str, tokens: Sequence[str]) -> Iterator[list[str]]:
     """Yield the stretches of a line whose casing can be learned from.
 
     Positional capitals are left out and end the current stretch, so no n-gram
     crosses them. Lines entirely in upper case yield nothing.
+
+    Args:
+        line: The complete line.
+        tokens: The tokens of the line, from `split_tokens`.
     """
     if line.isupper():
         return
-    tokens = split_tokens(line, tokenizer)
     run: list[str] = []
     for token, is_start in zip(tokens, flag_sentence_starts(tokens), strict=True):
         if is_positional_capital(token, is_start):
@@ -118,6 +127,10 @@ def _open_binary(path: Path) -> io.BufferedIOBase:
         case ".gz":
             return gzip.open(path, "rb")
         case ".zst":
-            return compatibility.zstd.open(path, "rb")
+            # Read as plain text, it would look like a file with a wrong encoding.
+            raise exceptions.CorpusError(
+                f"Cannot read {path}: .zst files are not supported. "
+                "Decompress the file or convert it to .gz"
+            )
         case _:
             return path.open("rb")

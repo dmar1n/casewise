@@ -2,7 +2,20 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before version 1.0.0, a minor version may change the Python API, the command line or the model format.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- The file `metadata.json` of a model now records the version of casewise, the training date and the size of the corpus and the vocabulary.
+
+### Changed
+
+- The model format has a new version. Existing models still work, but casewise 0.1.0 cannot load new ones.
+- `casewise prepare` writes `.txt.gz` instead of `.txt.zst` files.
+
+### Removed
+
+- Support for `.zst` files, and with it the dependency `backports-zstd`. Convert existing files, for example with `zstd -dc train.txt.zst | gzip > train.txt.gz`.
 
 ## [0.1.0] - 2026-12-25
 

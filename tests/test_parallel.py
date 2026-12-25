@@ -1,9 +1,12 @@
 import concurrent.futures
 import multiprocessing
+import os
+import sys
 from collections.abc import Iterator
 
 import pytest
 
+import casewise
 from casewise import compatibility, parallel
 
 BUFFER_SIZE = 3
@@ -65,6 +68,33 @@ def test_worker_processes_are_never_forked() -> None:
         method = executor.submit(_get_start_method).result()
 
     assert method in {"forkserver", "spawn"}
+
+
+WORKER_CASES = [(None, 5), (2, 2)]
+
+
+@pytest.mark.parametrize(("workers", "expected"), WORKER_CASES)
+def test_all_available_cpus_are_used_unless_limited(
+    monkeypatch: pytest.MonkeyPatch, workers: int | None, expected: int
+) -> None:
+    monkeypatch.setattr(compatibility, "count_available_cpus", lambda: 5)
+
+    limits = casewise.ResourceLimits(workers=workers)
+
+    assert parallel.count_workers(limits) == expected
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs CPU affinity")
+def test_only_cpus_that_the_process_may_use_are_counted() -> None:
+    # A container or job scheduler often allows fewer CPUs than the machine has.
+    allowed = os.sched_getaffinity(0)
+    os.sched_setaffinity(0, {min(allowed)})
+    try:
+        count = compatibility.count_available_cpus()
+    finally:
+        os.sched_setaffinity(0, allowed)
+
+    assert count == 1
 
 
 BATCHES = [([], []), ([1, 2], [[1, 2]]), ([1, 2, 3], [[1, 2], [3]])]

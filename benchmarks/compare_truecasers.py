@@ -267,7 +267,7 @@ def divide(export_path: Path, directory: Path, limits: casewise.ResourceLimits) 
         ),
         limits=limits,
     )
-    test_lines = corpus.read_lines([directory / "data" / "test.txt.zst"])
+    test_lines = corpus.read_lines([directory / "data" / "test.txt.gz"])
     recorder = _Recorder()
     # Consuming the comparison sends every test line through the recorder.
     for _ in evaluation.compare(
@@ -299,10 +299,10 @@ def compare_tools(
     language: str, directory: Path, limits: casewise.ResourceLimits
 ) -> list[Result]:
     """Train and test all tools for one language."""
-    training_path = directory / "data" / "train.txt.zst"
+    training_path = directory / "data" / "train.txt.gz"
     training_sentences = sum(1 for line in corpus.read_lines([training_path]) if line)
     references = list(
-        filter(None, corpus.read_lines([directory / "data" / "test.txt.zst"]))
+        filter(None, corpus.read_lines([directory / "data" / "test.txt.gz"]))
     )
     inputs = (directory / _CORENLP_INPUT).read_text(encoding="utf-8").split("\n")[:-1]
 
@@ -377,7 +377,7 @@ def _optimise_casewise(
     with tempfile.TemporaryDirectory() as results_directory:
         report = casewise.optimise(
             [training_path],
-            [directory / "data" / "validation.txt.zst"],
+            [directory / "data" / "validation.txt.gz"],
             Path(results_directory) / "results",
             limits=limits,
         )

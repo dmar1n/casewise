@@ -32,8 +32,8 @@ $ casewise prepare raw.txt --output data
 
 | Argument | Meaning |
 |---|---|
-| `RAW...` | One or more UTF-8 files with one sentence per line: plain text, `.gz` or `.zst` |
-| `--output DIRECTORY` | Directory to create for `train.txt.zst`, `validation.txt.zst` and `test.txt.zst`. It must not exist yet. Required |
+| `RAW...` | One or more UTF-8 files with one sentence per line: plain text or `.gz` |
+| `--output DIRECTORY` | Directory to create for `train.txt.gz`, `validation.txt.gz` and `test.txt.gz`. It must not exist yet. Required |
 
 These options replace values from the settings file:
 
@@ -53,7 +53,7 @@ $ casewise train corpus.txt --model english.model
 
 | Argument | Meaning |
 |---|---|
-| `CORPUS...` | One or more UTF-8 files with one sentence per line: plain text, `.gz` or `.zst` |
+| `CORPUS...` | One or more UTF-8 files with one sentence per line: plain text or `.gz` |
 | `--model DIRECTORY` | Where to save the model. Required |
 | `--overwrite` | Replace an existing model |
 
@@ -73,7 +73,7 @@ These options replace values from the settings file:
 Compare training settings and show the best ones. See [Find the best settings](usage.md#find-the-best-settings).
 
 ```console
-$ casewise optimise data/train.txt.zst --validation data/validation.txt.zst --output results
+$ casewise optimise data/train.txt.gz --validation data/validation.txt.gz --output results
 ```
 
 | Argument | Meaning |

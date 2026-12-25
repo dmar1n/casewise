@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from casewise import compatibility, corpus, exceptions, tokenization
+from casewise import corpus, exceptions, tokenization
 
 TOKENIZER = tokenization.UnicodeTokenizer()
 TOKEN_CASES = [
@@ -30,7 +30,6 @@ RUN_CASES = [
 WRITERS: list[tuple[str, Callable[[bytes], bytes]]] = [
     ("corpus.txt", bytes),
     ("corpus.txt.gz", gzip.compress),
-    ("corpus.txt.zst", compatibility.zstd.compress),
 ]
 
 
@@ -53,7 +52,9 @@ def test_replacing_tokens_with_themselves_restores_the_text(text: str) -> None:
 def test_informative_runs_leave_out_positional_capitals(
     line: str, expected: list[list[str]]
 ) -> None:
-    assert list(corpus.informative_runs(line, TOKENIZER)) == expected
+    tokens = corpus.split_tokens(line, TOKENIZER)
+
+    assert list(corpus.informative_runs(line, tokens)) == expected
 
 
 @pytest.mark.parametrize(("name", "compress"), WRITERS)
@@ -76,6 +77,17 @@ def test_read_blocks_removes_a_byte_order_mark(tmp_path: Path) -> None:
     path.write_bytes(b"\xef\xbb\xbfword\n")
 
     assert list(corpus.read_blocks([path], 100)) == [b"word\n"]
+
+
+def test_zst_files_are_not_mistaken_for_a_wrong_encoding(tmp_path: Path) -> None:
+    # Files prepared with casewise 0.1.0 have this format.
+    path = tmp_path / "train.txt.zst"
+    path.write_bytes(b"\x28\xb5\x2f\xfd")
+
+    with pytest.raises(
+        exceptions.CorpusError, match=r"train\.txt\.zst: \.zst files are not supported"
+    ):
+        list(corpus.read_blocks([path], 100))
 
 
 def test_decode_lines_reports_where_the_encoding_is_wrong() -> None:

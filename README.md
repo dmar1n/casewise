@@ -1,9 +1,11 @@
 # casewise
 
-[![PyPI](https://img.shields.io/pypi/v/casewise)](https://pypi.org/project/casewise/)
-[![Python](https://img.shields.io/pypi/pyversions/casewise)](https://pypi.org/project/casewise/)
+[![PyPI - Version](https://img.shields.io/pypi/v/casewise)](https://pypi.org/project/casewise/)
+[![PyPI - Python Version](https://img.shields.io/pypi/pyversions/casewise)](https://pypi.org/project/casewise/)
+[![PyPI - Downloads](https://img.shields.io/pypi/dm/casewise)](https://pypi.org/project/casewise/)
+[![License](https://img.shields.io/github/license/dmar1n/casewise)](https://github.com/dmar1n/casewise/blob/main/LICENSE)
 [![CI](https://github.com/dmar1n/casewise/actions/workflows/ci.yml/badge.svg)](https://github.com/dmar1n/casewise/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/dmar1n/casewise/blob/main/LICENSE)
+[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://pre-commit.com/)
 
 casewise restores the correct casing of text. You train a model on your own text, in any language that separates words and has upper and lower case.
 
@@ -30,12 +32,12 @@ If you only use models that are already trained, `pip install casewise` is enoug
 
 ## Use
 
-You need correctly cased UTF-8 text with one sentence per line, as plain text, `.gz` or `.zst`.
+You need correctly cased UTF-8 text with one sentence per line, as plain text or `.gz`.
 
 ```console
 casewise prepare raw.txt --output data
-casewise train data/train.txt.zst --model english.model
-casewise evaluate data/test.txt.zst --model english.model
+casewise train data/train.txt.gz --model english.model
+casewise evaluate data/test.txt.gz --model english.model
 echo "she moved to new york" | casewise apply --model english.model
 ```
 
@@ -48,7 +50,7 @@ import casewise
 
 if __name__ == "__main__":  # Training starts several processes.
     casewise.prepare([Path("raw.txt")], Path("data"))
-    casewise.train([Path("data/train.txt.zst")], Path("english.model"))
+    casewise.train([Path("data/train.txt.gz")], Path("english.model"))
 
     model = casewise.Truecaser.load(Path("english.model"))
     print(model.truecase("she moved to new york", capitalize_first=True))

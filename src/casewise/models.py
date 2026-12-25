@@ -1,5 +1,6 @@
 """Pydantic models for settings and saved models."""
 
+import datetime
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal, Self, TypeAlias
@@ -137,11 +138,36 @@ class InferenceConfig(pydantic.BaseModel, frozen=True, extra="forbid"):
     )
 
 
+class TrainingStatistics(pydantic.BaseModel, frozen=True, extra="forbid"):
+    """How much text a model was trained on, and how much it kept.
+
+    Attributes:
+        lines: Lines of the corpus that are not blank.
+        words: Words of the corpus, without numbers and punctuation.
+        learned_words: Those of `words` whose casing was informative. The others are
+            capitals explained by their position and lines entirely in upper case.
+        vocabulary_size: Surface forms whose context the model knows.
+        rare_words: Surface forms of which the model only remembers the casing.
+    """
+
+    lines: int = pydantic.Field(ge=0)
+    words: int = pydantic.Field(ge=0)
+    learned_words: int = pydantic.Field(ge=0)
+    vocabulary_size: int = pydantic.Field(ge=0)
+    rare_words: int = pydantic.Field(ge=0)
+
+
 class ModelMetadata(pydantic.BaseModel, frozen=True, extra="forbid"):
     """What a saved model needs besides its vocabulary and n-grams.
 
+    The version, date and statistics only inform the reader. They are None for models
+    from before format version 4.
+
     Attributes:
+        casewise_version: Version of casewise that trained the model.
+        training_date: Day in UTC on which the model was built.
         tokenizer_name: Tokenizer used in training, required again for truecasing.
+        statistics: Size of the corpus and of what the model kept from it.
         config: Settings the model was trained with.
         weights: Interpolation weights for each number of known context words,
             starting with none. Each row goes from the unigram to the longest n-gram
@@ -149,7 +175,10 @@ class ModelMetadata(pydantic.BaseModel, frozen=True, extra="forbid"):
         capital_patterns: Unusual capitalisation by lower-case prefix.
     """
 
+    casewise_version: str | None = None
+    training_date: datetime.date | None = None
     tokenizer_name: str
+    statistics: TrainingStatistics | None = None
     config: TrainingConfig
     weights: tuple[tuple[float, ...], ...]
     capital_patterns: Mapping[str, casing.CapitalPattern]

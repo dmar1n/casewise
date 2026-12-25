@@ -17,6 +17,7 @@ uv run pre-commit install
 
 ```console
 uv run pytest                          # tests on one Python version
+uv run pytest --cov                    # the same, and list the code that no test runs
 uv run tox run -m test                 # tests on every supported Python version
 uv run tox run-parallel                # everything that runs on GitHub
 uv run tox run -e docs                 # build the documentation and test its examples

@@ -1,13 +1,15 @@
+import gzip
 import itertools
 from pathlib import Path
 
 import pytest
 
 import casewise
-from casewise import compatibility
 
 LIMITS = casewise.ResourceLimits(workers=1)
 SENTENCES = [f"Sentence number {number} is here." for number in range(100)]
+# Position of the modification time in the header (RFC 1952).
+GZIP_TIMESTAMP = slice(4, 8)
 
 
 def _write(path: Path, lines: list[str]) -> Path:
@@ -17,9 +19,7 @@ def _write(path: Path, lines: list[str]) -> Path:
 
 def _read(directory: Path) -> dict[str, list[str]]:
     return {
-        path.name: compatibility.zstd.decompress(path.read_bytes())
-        .decode("utf-8")
-        .splitlines()
+        path.name: gzip.decompress(path.read_bytes()).decode("utf-8").splitlines()
         for path in directory.iterdir()
     }
 
@@ -31,9 +31,9 @@ def test_every_sentence_ends_up_in_exactly_one_file(tmp_path: Path) -> None:
 
     files = _read(tmp_path / "corpus")
     assert {name: len(lines) for name, lines in files.items()} == {
-        "train.txt.zst": 90,
-        "validation.txt.zst": 5,
-        "test.txt.zst": 5,
+        "train.txt.gz": 90,
+        "validation.txt.gz": 5,
+        "test.txt.gz": 5,
     }
     assert sorted(itertools.chain(*files.values())) == sorted(SENTENCES)
     assert (report.training, report.validation, report.test) == (90, 5, 5)
@@ -46,7 +46,7 @@ def test_sentences_are_shuffled(tmp_path: Path) -> None:
 
     casewise.prepare([raw_path], tmp_path / "corpus", limits=LIMITS)
 
-    training = _read(tmp_path / "corpus")["train.txt.zst"]
+    training = _read(tmp_path / "corpus")["train.txt.gz"]
     assert training != sorted(training, key=SENTENCES.index)
 
 
@@ -108,6 +108,16 @@ def test_workers_blocks_and_input_order_do_not_change_the_result(
     assert _read(tmp_path / "one") == _read(tmp_path / "many")
 
 
+def test_files_do_not_record_when_they_were_written(tmp_path: Path) -> None:
+    # Otherwise, preparing the same text again would give files that differ.
+    raw_path = _write(tmp_path / "raw.txt", SENTENCES)
+
+    casewise.prepare([raw_path], tmp_path / "corpus", limits=LIMITS)
+
+    content = (tmp_path / "corpus" / "train.txt.gz").read_bytes()
+    assert content[GZIP_TIMESTAMP] == bytes(4)
+
+
 def test_another_validation_share_keeps_the_test_file(tmp_path: Path) -> None:
     # Results on the test file stay comparable.
     raw_path = _write(tmp_path / "raw.txt", SENTENCES)
@@ -117,8 +127,8 @@ def test_another_validation_share_keeps_the_test_file(tmp_path: Path) -> None:
     casewise.prepare([raw_path], tmp_path / "larger", config, limits=LIMITS)
 
     default, larger = _read(tmp_path / "default"), _read(tmp_path / "larger")
-    assert len(larger["validation.txt.zst"]) == 20
-    assert default["test.txt.zst"] == larger["test.txt.zst"]
+    assert len(larger["validation.txt.gz"]) == 20
+    assert default["test.txt.gz"] == larger["test.txt.gz"]
 
 
 def test_a_share_of_zero_leaves_the_file_out(tmp_path: Path) -> None:
@@ -127,7 +137,7 @@ def test_a_share_of_zero_leaves_the_file_out(tmp_path: Path) -> None:
 
     casewise.prepare([raw_path], tmp_path / "corpus", config, limits=LIMITS)
 
-    assert set(_read(tmp_path / "corpus")) == {"train.txt.zst", "test.txt.zst"}
+    assert set(_read(tmp_path / "corpus")) == {"train.txt.gz", "test.txt.gz"}
 
 
 def test_shares_must_leave_text_for_training() -> None:

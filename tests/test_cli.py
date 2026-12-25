@@ -1,20 +1,20 @@
+import errno
 import gzip
 import importlib.metadata
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from click import testing
 
-from casewise import cli, compatibility
+from casewise import cli, truecaser
 from tests import conftest
 
 TEXT = "\n".join(conftest.CONTEXT_CORPUS * conftest.REPETITIONS).encode()
 FORMATS: list[tuple[str, Callable[[bytes], bytes]]] = [
     ("corpus.txt", bytes),
     ("corpus.txt.gz", gzip.compress),
-    ("corpus.txt.zst", compatibility.zstd.compress),
 ]
 
 
@@ -58,8 +58,8 @@ def test_prepared_files_can_be_used_for_training_and_evaluation() -> None:
     prepared = run(
         "prepare", "raw.txt", "--output=data", "--test-share=0.1", "--workers=1"
     )
-    trained = run("train", "data/train.txt.zst", "--model=model", "--workers=1")
-    evaluated = run("evaluate", "data/test.txt.zst", "--model=model")
+    trained = run("train", "data/train.txt.gz", "--model=model", "--workers=1")
+    evaluated = run("evaluate", "data/test.txt.gz", "--model=model")
 
     assert prepared.exit_code == 0
     assert prepared.stdout == (
@@ -121,6 +121,23 @@ def test_input_that_is_not_utf8_is_reported() -> None:
 
     assert result.exit_code == 1
     assert result.stderr.startswith("Error: 'utf-8' codec can't decode")
+
+
+def test_a_reader_that_stops_early_is_not_an_error_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # As in `casewise apply ... | head`.
+    run("train", "corpus.txt", "--model=model", "--workers=1")
+
+    def break_pipe(*_: object, **__: object) -> Iterator[str]:
+        raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+    monkeypatch.setattr(truecaser.Truecaser, "truecase_lines", break_pipe)
+
+    result = run("apply", "--model=model", stdin=b"my car\n")
+
+    assert result.exit_code == 1
+    assert result.stderr == ""
 
 
 def test_command_line_replaces_the_settings_file() -> None:
