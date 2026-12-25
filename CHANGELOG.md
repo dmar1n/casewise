@@ -2,7 +2,7 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before version 1.0.0, a minor version may change the Python API, the command line or the model format.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-25
 
 ### Added
 
