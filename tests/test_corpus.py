@@ -25,18 +25,31 @@ RUN_CASES = [
     ("he left. She came", [["he", "left", "."], ["came"]]),
     ('he said "Go on"', [["he", "said", '"'], ["on", '"']]),
     ("BREAKING NEWS TODAY", []),
+    ("DIE STRAßE IST LANG", []),
     ("", []),
 ]
-WRITERS: list[tuple[str, Callable[[bytes], bytes]]] = [
-    ("corpus.txt", bytes),
-    ("corpus.txt.gz", gzip.compress),
+UPPER_LINE_CASES = [
+    ("BREAKING NEWS", True),
+    # Some letters have no capital of their own.
+    ("LEI Nº 5 DE MAIO", True),
+    ("LE Iᵉʳ PRIX", True),
+    ("DIE STRAßE IST LANG", True),
+    # A short prefix can stay in lower case, as in Irish.
+    ("RIALTAS NA hÉIREANN", True),
+    ("ÉIRE agus NA hÉIREANN", False),
+    ("NASA and ESA", False),
+    ("THE iPhone", False),
+    ("THE abcDEF", False),
+    # No other word shows that the whole line is in capitals.
+    ("mRNA", False),
+    ("12.50 %", False),
+    ("", False),
 ]
+WRITERS: list[tuple[str, Callable[[bytes], bytes]]] = [("corpus.txt", bytes), ("corpus.txt.gz", gzip.compress)]
 
 
 @pytest.mark.parametrize(("text", "expected"), TOKEN_CASES)
-def test_tokenizer_splits_words_from_punctuation(
-    text: str, expected: list[str]
-) -> None:
+def test_tokenizer_splits_words_from_punctuation(text: str, expected: list[str]) -> None:
     assert corpus.split_tokens(text, TOKENIZER) == expected
 
 
@@ -48,10 +61,14 @@ def test_replacing_tokens_with_themselves_restores_the_text(text: str) -> None:
     assert tokenization.replace_tokens(text, spans, tokens) == text
 
 
+@pytest.mark.parametrize(("line", "expected"), UPPER_LINE_CASES)
+def test_lines_in_capitals_are_recognised(line: str, expected: bool) -> None:
+    # The capitals of such a line would teach a model wrong casing.
+    assert corpus.is_upper_line(line) is expected
+
+
 @pytest.mark.parametrize(("line", "expected"), RUN_CASES)
-def test_informative_runs_leave_out_positional_capitals(
-    line: str, expected: list[list[str]]
-) -> None:
+def test_informative_runs_leave_out_positional_capitals(line: str, expected: list[list[str]]) -> None:
     tokens = corpus.split_tokens(line, TOKENIZER)
 
     assert list(corpus.informative_runs(line, tokens)) == expected
@@ -84,9 +101,7 @@ def test_zst_files_are_not_mistaken_for_a_wrong_encoding(tmp_path: Path) -> None
     path = tmp_path / "train.txt.zst"
     path.write_bytes(b"\x28\xb5\x2f\xfd")
 
-    with pytest.raises(
-        exceptions.CorpusError, match=r"train\.txt\.zst: \.zst files are not supported"
-    ):
+    with pytest.raises(exceptions.CorpusError, match=r"train\.txt\.zst: \.zst files are not supported"):
         list(corpus.read_blocks([path], 100))
 
 

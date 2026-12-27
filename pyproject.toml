@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "The casewise contributors" }]
+authors = [{ name = "Daniel Marín" }]
 keywords = [
     "truecasing",
     "truecaser",
@@ -14,6 +14,7 @@ keywords = [
     "nlp",
     "language-model",
     "recasing",
+    "recaser",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -73,13 +74,27 @@ skip_covered = true
 [tool.mypy]
 strict = true
 files = ["."]
+exclude = ["^reference_docs/"]
 
 [tool.bandit.assert_used]
 skips = ["*/tests/test_*.py"]
 
+[tool.pydoclint]
+style = "google"
+skip-checking-short-docstrings = false
+skip-checking-private-functions = true
+allow-init-docstring = true
+arg-type-hints-in-docstring = false
+check-return-types = false
+check-yield-types = false
+check-class-attributes = true
+
 [tool.ruff]
-line-length = 88
+line-length = 120
 src = ["src", "tests", "benchmarks"]
+
+[tool.ruff.format]
+skip-magic-trailing-comma = true
 
 [tool.ruff.lint]
 select = [
@@ -103,6 +118,9 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D", "S101"]
+
+[tool.ruff.lint.isort]
+split-on-trailing-comma = false
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -190,7 +208,9 @@ dev = [
     "bandit>=1.9.4",
     "mypy>=2.5.0",
     "pre-commit>=4.7.0",
+    "pydoclint>=0.12.1",
     "pytest-cov>=7.1.0",
+    "quality-playbook>=1.6.1",
     "ruff>=0.17.8",
     "types-regex>=2026.12.19.20261222",
 ]

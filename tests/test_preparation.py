@@ -18,10 +18,7 @@ def _write(path: Path, lines: list[str]) -> Path:
 
 
 def _read(directory: Path) -> dict[str, list[str]]:
-    return {
-        path.name: gzip.decompress(path.read_bytes()).decode("utf-8").splitlines()
-        for path in directory.iterdir()
-    }
+    return {path.name: gzip.decompress(path.read_bytes()).decode("utf-8").splitlines() for path in directory.iterdir()}
 
 
 def test_every_sentence_ends_up_in_exactly_one_file(tmp_path: Path) -> None:
@@ -51,20 +48,13 @@ def test_sentences_are_shuffled(tmp_path: Path) -> None:
 
 
 def test_lines_without_usable_casing_are_dropped_and_counted(tmp_path: Path) -> None:
-    unusable = ["", "  \t", "12.50 %", "BREAKING NEWS"]
+    unusable = ["", "  \t", "12.50 %", "BREAKING NEWS", "LEI Nº 5 DE MAIO"]
     raw_path = _write(tmp_path / "raw.txt", SENTENCES + unusable)
 
     report = casewise.prepare([raw_path], tmp_path / "corpus", limits=LIMITS)
 
     assert report == casewise.PreparationReport(
-        lines=104,
-        empty=2,
-        without_letters=1,
-        upper_case=1,
-        duplicates=0,
-        training=90,
-        validation=5,
-        test=5,
+        lines=105, empty=2, without_letters=1, upper_case=2, duplicates=0, training=90, validation=5, test=5
     )
 
 
@@ -94,9 +84,7 @@ def test_only_the_most_frequent_casing_of_a_sentence_is_kept(
     assert report.duplicates == len(variants) - 1
 
 
-def test_workers_blocks_and_input_order_do_not_change_the_result(
-    tmp_path: Path,
-) -> None:
+def test_workers_blocks_and_input_order_do_not_change_the_result(tmp_path: Path) -> None:
     first = _write(tmp_path / "first.txt", SENTENCES[:50])
     second = _write(tmp_path / "second.txt", SENTENCES[40:])
     parallel = casewise.ResourceLimits(workers=3, block_size=50)
@@ -153,9 +141,7 @@ TOO_SMALL_TEXTS = [
 
 
 @pytest.mark.parametrize(("lines", "message"), TOO_SMALL_TEXTS)
-def test_too_little_text_is_an_error_and_leaves_nothing_behind(
-    tmp_path: Path, lines: list[str], message: str
-) -> None:
+def test_too_little_text_is_an_error_and_leaves_nothing_behind(tmp_path: Path, lines: list[str], message: str) -> None:
     raw_path = _write(tmp_path / "raw.txt", lines)
 
     with pytest.raises(casewise.CorpusError, match=message):

@@ -48,15 +48,29 @@ def _read_files(directory: Path) -> dict[str, bytes]:
 
 
 @pytest.mark.usefixtures("fixed_date")
-def test_workers_and_block_size_do_not_change_the_model(
-    tmp_path: Path, corpus_path: Path
-) -> None:
+def test_workers_and_block_size_do_not_change_the_model(tmp_path: Path, corpus_path: Path) -> None:
     parallel = casewise.ResourceLimits(workers=3, block_size=50)
 
     casewise.train([corpus_path], tmp_path / "one", limits=LIMITS)
     casewise.train([corpus_path], tmp_path / "many", limits=parallel)
 
     assert _read_files(tmp_path / "one") == _read_files(tmp_path / "many")
+
+
+TEXTS_WITHOUT_LEARNABLE_WORDS = ["ANNUAL REPORT", "2024 2025", "\n"]
+
+
+@pytest.mark.usefixtures("fixed_date")
+@pytest.mark.parametrize("text", TEXTS_WITHOUT_LEARNABLE_WORDS)
+def test_a_file_without_learnable_words_may_come_first(tmp_path: Path, corpus_path: Path, text: str) -> None:
+    """Files are often sorted by name, so a title page can come before the text."""
+    title_path = tmp_path / "title-page.txt"
+    title_path.write_text(text, encoding="utf-8")
+
+    casewise.train([corpus_path, title_path], tmp_path / "last", limits=LIMITS)
+    casewise.train([title_path, corpus_path], tmp_path / "first", limits=LIMITS)
+
+    assert _read_files(tmp_path / "first") == _read_files(tmp_path / "last")
 
 
 @pytest.mark.usefixtures("fixed_date")
@@ -87,9 +101,7 @@ def test_metadata_tells_where_a_model_comes_from(tmp_path: Path) -> None:
     }
 
 
-def test_existing_model_is_kept_unless_overwriting(
-    tmp_path: Path, corpus_path: Path
-) -> None:
+def test_existing_model_is_kept_unless_overwriting(tmp_path: Path, corpus_path: Path) -> None:
     model_path = tmp_path / "model"
     casewise.train([corpus_path], model_path, limits=LIMITS)
     before = _read_files(model_path)
@@ -103,14 +115,26 @@ def test_existing_model_is_kept_unless_overwriting(
     assert _read_files(model_path) != before
 
 
-def test_overwrite_never_replaces_other_directories(
-    tmp_path: Path, corpus_path: Path
-) -> None:
+def test_overwrite_never_replaces_other_directories(tmp_path: Path, corpus_path: Path) -> None:
     documents = tmp_path / "documents"
     documents.mkdir()
 
     with pytest.raises(FileExistsError, match="is not a model"):
         casewise.train([corpus_path], documents, limits=LIMITS, overwrite=True)
+
+
+def test_overwrite_checks_the_content_of_the_metadata(tmp_path: Path, corpus_path: Path) -> None:
+    """Many programs name a file metadata.json, so the name does not prove a model."""
+    photos = tmp_path / "photos"
+    photos.mkdir()
+    (photos / "metadata.json").write_text('{"album": "Iceland 2019"}')
+    (photos / "001.jpg").write_bytes(b"the only copy")
+    before = _read_files(photos)
+
+    with pytest.raises(FileExistsError, match="is not a model"):
+        casewise.train([corpus_path], photos, limits=LIMITS, overwrite=True)
+
+    assert _read_files(photos) == before
 
 
 def test_failed_training_leaves_nothing_behind(tmp_path: Path) -> None:
@@ -135,9 +159,7 @@ def test_empty_corpus_is_an_error(tmp_path: Path) -> None:
         casewise.train([corpus_path], tmp_path / "model", limits=LIMITS)
 
 
-def test_custom_tokenizer_is_required_again_to_load(
-    tmp_path: Path, corpus_path: Path
-) -> None:
+def test_custom_tokenizer_is_required_again_to_load(tmp_path: Path, corpus_path: Path) -> None:
     model_path = tmp_path / "model"
     tokenizer = WhitespaceTokenizer()
     casewise.train([corpus_path], model_path, tokenizer=tokenizer, limits=LIMITS)
@@ -153,9 +175,7 @@ def test_loading_rejects_a_missing_model(tmp_path: Path) -> None:
         casewise.Truecaser.load(tmp_path / "missing")
 
 
-def test_loading_rejects_another_format_version(
-    tmp_path: Path, corpus_path: Path
-) -> None:
+def test_loading_rejects_another_format_version(tmp_path: Path, corpus_path: Path) -> None:
     model_path = tmp_path / "model"
     casewise.train([corpus_path], model_path, limits=LIMITS)
     metadata_path = model_path / "metadata.json"
@@ -166,9 +186,7 @@ def test_loading_rejects_another_format_version(
         casewise.Truecaser.load(model_path)
 
 
-def test_models_from_before_the_smoothing_setting_still_load(
-    tmp_path: Path, corpus_path: Path
-) -> None:
+def test_models_from_before_the_smoothing_setting_still_load(tmp_path: Path, corpus_path: Path) -> None:
     model_path = tmp_path / "model"
     casewise.train([corpus_path], model_path, limits=LIMITS)
     metadata_path = model_path / "metadata.json"
@@ -182,10 +200,7 @@ def test_models_from_before_the_smoothing_setting_still_load(
 def test_models_from_before_rare_words_still_load(tmp_path: Path) -> None:
     # Older models keep working, but go on guessing the casing of rare words.
     corpus_path = tmp_path / "corpus.txt"
-    sentences = [
-        *conftest.CONTEXT_CORPUS * conftest.REPETITIONS,
-        "we visited Barcelona together",
-    ]
+    sentences = [*conftest.CONTEXT_CORPUS * conftest.REPETITIONS, "we visited Barcelona together"]
     corpus_path.write_text("\n".join(sentences), encoding="utf-8")
     model_path = tmp_path / "model"
     casewise.train([corpus_path], model_path, limits=LIMITS)
@@ -202,9 +217,7 @@ def test_models_from_before_rare_words_still_load(tmp_path: Path) -> None:
     assert not model.is_known("Barcelona")
 
 
-def test_models_from_before_the_training_details_still_load(
-    tmp_path: Path, corpus_path: Path
-) -> None:
+def test_models_from_before_the_training_details_still_load(tmp_path: Path, corpus_path: Path) -> None:
     model_path = tmp_path / "model"
     casewise.train([corpus_path], model_path, limits=LIMITS)
     metadata_path = model_path / "metadata.json"
@@ -216,9 +229,7 @@ def test_models_from_before_the_training_details_still_load(
     assert casewise.Truecaser.load(model_path).truecase("in new york") == "in New York"
 
 
-KNESER_NEY_CONFIGS = [
-    casewise.TrainingConfig(smoothing="kneser-ney", order=order) for order in (1, 2, 3)
-]
+KNESER_NEY_CONFIGS = [casewise.TrainingConfig(smoothing="kneser-ney", order=order) for order in (1, 2, 3)]
 
 
 @pytest.mark.parametrize("config", KNESER_NEY_CONFIGS, ids=lambda config: config.order)
@@ -244,9 +255,7 @@ INVALID_SETTINGS: list[tuple[dict[str, object], str]] = [
 
 
 @pytest.mark.parametrize(("settings", "message"), INVALID_SETTINGS)
-def test_invalid_settings_are_rejected(
-    settings: dict[str, object], message: str
-) -> None:
+def test_invalid_settings_are_rejected(settings: dict[str, object], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         casewise.TrainingConfig.model_validate(settings)
 

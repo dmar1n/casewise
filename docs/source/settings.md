@@ -197,7 +197,7 @@ casewise.train(corpus_paths, model_path, settings.training, limits=settings.reso
 
 ## Messages and logging
 
-While it trains, the command line reports each step. `config/logging.json` controls these messages, in the format of Python's [dictConfig](https://docs.python.org/3/library/logging.config.html#logging-config-dictschema). It is found in the same way as the settings file. To use another one, add `--logging-config` before the command.
+While it trains, the command line reports each step. To control these messages, name a file with `--logging-config` before the command, for example `casewise --logging-config config/logging.json train ...`. The file has the format of Python's [dictConfig](https://docs.python.org/3/library/logging.config.html#logging-config-dictschema), which can run code, so only use files you trust. Without the option, casewise reads no such file.
 
 To see only warnings, set the level of `root` to `WARNING`:
 

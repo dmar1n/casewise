@@ -8,7 +8,7 @@ import pytest
 import casewise
 from casewise import config
 
-PROJECT_CONFIG = Path(__file__).parents[1] / config.DEFAULT_LOGGING_CONFIG_PATH
+PROJECT_CONFIG = Path(__file__).parents[1] / "config" / "logging.json"
 
 
 @pytest.fixture(autouse=True)
@@ -29,9 +29,7 @@ def _restore_logging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterato
     library_logger.disabled = disabled
 
 
-def test_project_file_shows_library_messages_on_standard_error(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_project_file_shows_library_messages_on_standard_error(capsys: pytest.CaptureFixture[str]) -> None:
     config.configure_logging(PROJECT_CONFIG)
 
     logging.getLogger("casewise").error("visible")
@@ -42,14 +40,15 @@ def test_project_file_shows_library_messages_on_standard_error(
     assert output.out == ""
 
 
-def test_default_file_is_read_from_the_current_directory(tmp_path: Path) -> None:
-    path = tmp_path / config.DEFAULT_LOGGING_CONFIG_PATH
+def test_a_file_in_the_current_directory_is_not_read(tmp_path: Path) -> None:
+    # A logging configuration can run code, and the directory may not be the user's.
+    path = tmp_path / "config" / "logging.json"
     path.parent.mkdir()
     path.write_text(json.dumps({"version": 1, "root": {"level": "ERROR"}}))
 
     config.configure_logging()
 
-    assert logging.getLogger().level == logging.ERROR
+    assert logging.getLogger().level != logging.ERROR
 
 
 def test_a_missing_explicit_file_is_an_error(tmp_path: Path) -> None:
@@ -66,9 +65,7 @@ INVALID_FILES = [
 
 
 @pytest.mark.parametrize(("content", "message"), INVALID_FILES)
-def test_invalid_files_are_explained(
-    tmp_path: Path, content: str, message: str
-) -> None:
+def test_invalid_files_are_explained(tmp_path: Path, content: str, message: str) -> None:
     path = tmp_path / "logging.json"
     path.write_text(content)
 

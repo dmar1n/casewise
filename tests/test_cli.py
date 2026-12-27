@@ -2,6 +2,8 @@ import errno
 import gzip
 import importlib.metadata
 import json
+import sys
+import types
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -12,10 +14,7 @@ from casewise import cli, truecaser
 from tests import conftest
 
 TEXT = "\n".join(conftest.CONTEXT_CORPUS * conftest.REPETITIONS).encode()
-FORMATS: list[tuple[str, Callable[[bytes], bytes]]] = [
-    ("corpus.txt", bytes),
-    ("corpus.txt.gz", gzip.compress),
-]
+FORMATS: list[tuple[str, Callable[[bytes], bytes]]] = [("corpus.txt", bytes), ("corpus.txt.gz", gzip.compress)]
 
 
 @pytest.fixture(autouse=True)
@@ -32,9 +31,7 @@ def run(*arguments: str, stdin: bytes | None = None) -> testing.Result:
 
 
 @pytest.mark.parametrize(("name", "compress"), FORMATS)
-def test_train_apply_and_evaluate(
-    name: str, compress: Callable[[bytes], bytes]
-) -> None:
+def test_train_apply_and_evaluate(name: str, compress: Callable[[bytes], bytes]) -> None:
     Path(name).write_bytes(compress(TEXT))
 
     trained = run("train", name, "--model=model", "--workers=1")
@@ -50,14 +47,9 @@ def test_train_apply_and_evaluate(
 
 
 def test_prepared_files_can_be_used_for_training_and_evaluation() -> None:
-    Path("raw.txt").write_text(
-        "\n".join(f"we saw New York {number} times" for number in range(40)),
-        encoding="utf-8",
-    )
+    Path("raw.txt").write_text("\n".join(f"we saw New York {number} times" for number in range(40)), encoding="utf-8")
 
-    prepared = run(
-        "prepare", "raw.txt", "--output=data", "--test-share=0.1", "--workers=1"
-    )
+    prepared = run("prepare", "raw.txt", "--output=data", "--test-share=0.1", "--workers=1")
     trained = run("train", "data/train.txt.gz", "--model=model", "--workers=1")
     evaluated = run("evaluate", "data/test.txt.gz", "--model=model")
 
@@ -85,12 +77,7 @@ def test_optimise_shows_choices_that_can_be_trained() -> None:
     )
 
     optimised = run(
-        "--config=settings.json",
-        "optimise",
-        "corpus.txt",
-        "--validation=corpus.txt",
-        "--output=results",
-        "--workers=1",
+        "--config=settings.json", "optimise", "corpus.txt", "--validation=corpus.txt", "--output=results", "--workers=1"
     )
     trained = run("--config=results/1.json", "train", "corpus.txt", "--model=model")
 
@@ -123,9 +110,28 @@ def test_input_that_is_not_utf8_is_reported() -> None:
     assert result.stderr.startswith("Error: 'utf-8' codec can't decode")
 
 
-def test_a_reader_that_stops_early_is_not_an_error_message(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_apply_passes_on_each_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A program that sends a line and waits for the answer must not wait forever."""
+    run("train", "corpus.txt", "--model=model", "--workers=1")
+    output_path = Path("output.txt")
+    answers: list[bytes] = []
+
+    def send_lines() -> Iterator[bytes]:
+        for line in (b"IN NEW YORK\n", b"NEW CAR\n"):
+            yield line
+            answers.append(output_path.read_bytes())
+
+    monkeypatch.setenv("CASEWISE_INFERENCE__LINES_PER_BATCH", "1")
+    monkeypatch.setattr(sys, "stdin", types.SimpleNamespace(buffer=send_lines()))
+    # Unlike the output that pytest captures, a file has a buffer.
+    with output_path.open("w", encoding="utf-8") as output:
+        monkeypatch.setattr(sys, "stdout", output)
+        cli.main(["apply", "--model=model"], standalone_mode=False)
+
+    assert answers == [b"in New York\n", b"in New York\nnew car\n"]
+
+
+def test_a_reader_that_stops_early_is_not_an_error_message(monkeypatch: pytest.MonkeyPatch) -> None:
     # As in `casewise apply ... | head`.
     run("train", "corpus.txt", "--model=model", "--workers=1")
 
@@ -141,13 +147,9 @@ def test_a_reader_that_stops_early_is_not_an_error_message(
 
 
 def test_command_line_replaces_the_settings_file() -> None:
-    Path("settings.json").write_text(
-        '{"training": {"order": 2, "max_candidates": 3}, "resources": {"workers": 1}}'
-    )
+    Path("settings.json").write_text('{"training": {"order": 2, "max_candidates": 3}, "resources": {"workers": 1}}')
 
-    result = run(
-        "--config=settings.json", "train", "corpus.txt", "--model=model", "--order=1"
-    )
+    result = run("--config=settings.json", "train", "corpus.txt", "--model=model", "--order=1")
 
     saved = json.loads(Path("model/metadata.json").read_text())
     assert result.exit_code == 0
@@ -155,23 +157,15 @@ def test_command_line_replaces_the_settings_file() -> None:
     assert saved["config"]["max_candidates"] == 3
 
 
-CAPITALIZE_FIRST_CASES = [
-    ([], b"My car"),
-    (["--capitalize-first"], b"My car"),
-    (["--no-capitalize-first"], b"my car"),
-]
+CAPITALIZE_FIRST_CASES = [([], b"My car"), (["--capitalize-first"], b"My car"), (["--no-capitalize-first"], b"my car")]
 
 
 @pytest.mark.parametrize(("options", "expected"), CAPITALIZE_FIRST_CASES)
-def test_an_unused_flag_keeps_the_value_from_the_settings_file(
-    options: list[str], expected: bytes
-) -> None:
+def test_an_unused_flag_keeps_the_value_from_the_settings_file(options: list[str], expected: bytes) -> None:
     Path("settings.json").write_text('{"inference": {"capitalize_first": true}}')
     run("train", "corpus.txt", "--model=model", "--workers=1")
 
-    result = run(
-        "--config=settings.json", "apply", "--model=model", *options, stdin=b"my car"
-    )
+    result = run("--config=settings.json", "apply", "--model=model", *options, stdin=b"my car")
 
     assert result.stdout_bytes == expected
 
@@ -192,9 +186,7 @@ USAGE_ERRORS = [
 
 
 @pytest.mark.parametrize(("arguments", "message"), USAGE_ERRORS)
-def test_wrong_usage_is_explained_before_any_work_starts(
-    arguments: list[str], message: str
-) -> None:
+def test_wrong_usage_is_explained_before_any_work_starts(arguments: list[str], message: str) -> None:
     result = run(*arguments)
 
     assert result.exit_code == 2
@@ -202,13 +194,9 @@ def test_wrong_usage_is_explained_before_any_work_starts(
     assert not Path("model").exists()
 
 
-@pytest.mark.parametrize(
-    "command", ["prepare", "train", "optimise", "apply", "evaluate"]
-)
+@pytest.mark.parametrize("command", ["prepare", "train", "optimise", "apply", "evaluate"])
 @pytest.mark.parametrize("help_option", ["-h", "--help"])
-def test_help_works_even_if_the_settings_file_is_invalid(
-    command: str, help_option: str
-) -> None:
+def test_help_works_even_if_the_settings_file_is_invalid(command: str, help_option: str) -> None:
     Path("config").mkdir()
     Path("config/config.json").write_text("not JSON")
 

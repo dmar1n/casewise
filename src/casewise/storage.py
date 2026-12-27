@@ -58,11 +58,16 @@ class SavedModel:
 
 @contextlib.contextmanager
 def create_directory(path: Path) -> Iterator[Path]:
-    """Yield a temporary directory that becomes ``path`` if nothing goes wrong."""
+    """Yield a temporary directory that becomes ``path`` if nothing goes wrong.
+
+    Args:
+        path: Destination directory.
+
+    Yields:
+        Temporary directory to populate.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(
-        dir=path.parent, prefix=f".{path.name}-"
-    ) as directory:
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=f".{path.name}-") as directory:
         new_path = Path(directory) / "new"
         new_path.mkdir()
         yield new_path
@@ -75,29 +80,47 @@ def check_target(path: Path, *, overwrite: bool) -> None:
     Raises:
         FileExistsError: If the path exists and may not be replaced. Anything that is
             not a model is never replaced, even with ``overwrite``.
+
+    Args:
+        path: Destination path to check.
+        overwrite: Whether an existing model may be replaced.
     """
     if not path.exists():
         return
     if not overwrite:
         raise FileExistsError(f"{path} already exists")
-    if not (path / _METADATA_FILE).is_file():
+    if not _is_model(path):
         raise FileExistsError(f"{path} is not a model, so it will not be replaced")
+
+
+def _is_model(path: Path) -> bool:
+    """Tell a model from other directories that contain a file of the same name."""
+    try:
+        _read_metadata(path / _METADATA_FILE)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+    return True
 
 
 def save(model: SavedModel, path: Path, *, overwrite: bool = False) -> None:
     """Write a model so that the target is either complete or untouched.
 
     Raises:
-        FileExistsError: If the path exists and may not be replaced.
+        OSError: If the model cannot be written or the target cannot be replaced.
+
+    Args:
+        model: Model data to save.
+        path: Destination directory.
+        overwrite: Whether an existing model may be replaced.
     """
     check_target(path, overwrite=overwrite)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(
-        dir=path.parent, prefix=f".{path.name}-"
-    ) as directory:
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=f".{path.name}-") as directory:
         new_path = Path(directory) / "new"
         new_path.mkdir()
         _write_files(model, new_path)
+        # Something else can have appeared at the path while the files were written.
+        check_target(path, overwrite=overwrite)
         if not path.exists():
             new_path.rename(path)
             return
@@ -113,25 +136,26 @@ def save(model: SavedModel, path: Path, *, overwrite: bool = False) -> None:
 def load(path: Path) -> SavedModel:
     """Read a model. Large arrays stay on disk and are read when needed.
 
-    Raises:
-        ModelFormatError: If the model is missing, damaged or from another version.
+    A missing, damaged or incompatible model raises `exceptions.ModelFormatError`.
+
+    Args:
+        path: Model directory.
+
+    Returns:
+        Loaded model data.
     """
     with _format_errors(path):
         version, metadata = _read_metadata(path / _METADATA_FILE)
         model = SavedModel(
             metadata=metadata,
             words=_read_words(path / _VOCABULARY_FILE),
-            rare_words=_read_words(path / _RARE_WORDS_FILE)
-            if version >= constants.RARE_WORDS_FORMAT_VERSION
-            else [],
+            rare_words=_read_words(path / _RARE_WORDS_FILE) if version >= constants.RARE_WORDS_FORMAT_VERSION else [],
             word_frequencies=np.load(path / _WORD_FREQUENCIES_FILE, allow_pickle=False),
             ngram_tables=tuple(
                 _load_table(_keys_file(path, length), _frequencies_file(path, length))
                 for length in range(2, metadata.config.order + 1)
             ),
-            kneser_ney=_load_kneser_ney(path, metadata.config.order)
-            if metadata.config.uses_kneser_ney
-            else None,
+            kneser_ney=_load_kneser_ney(path, metadata.config.order) if metadata.config.uses_kneser_ney else None,
         )
         _check_consistency(model)
     return model
@@ -139,13 +163,9 @@ def load(path: Path) -> SavedModel:
 
 def _load_kneser_ney(path: Path, order: int) -> KneserNeyTables:
     return KneserNeyTables(
-        continuation_frequencies=np.load(
-            path / _CONTINUATION_FREQUENCIES_FILE, allow_pickle=False
-        ),
+        continuation_frequencies=np.load(path / _CONTINUATION_FREQUENCIES_FILE, allow_pickle=False),
         backoff_tables=tuple(
-            _load_table(
-                _backoff_keys_file(path, length), _backoff_weights_file(path, length)
-            )
+            _load_table(_backoff_keys_file(path, length), _backoff_weights_file(path, length))
             for length in range(2, order + 1)
         ),
     )
@@ -153,19 +173,13 @@ def _load_kneser_ney(path: Path, order: int) -> KneserNeyTables:
 
 def _load_table(keys_path: Path, frequencies_path: Path) -> language_model.NgramTable:
     return language_model.NgramTable(
-        np.load(keys_path, "r", allow_pickle=False),
-        np.load(frequencies_path, "r", allow_pickle=False),
+        np.load(keys_path, "r", allow_pickle=False), np.load(frequencies_path, "r", allow_pickle=False)
     )
 
 
 def _write_files(model: SavedModel, path: Path) -> None:
-    metadata = {
-        "format_version": constants.MODEL_FORMAT_VERSION,
-        **model.metadata.model_dump(mode="json"),
-    }
-    (path / _METADATA_FILE).write_text(
-        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    metadata = {"format_version": constants.MODEL_FORMAT_VERSION, **model.metadata.model_dump(mode="json")}
+    (path / _METADATA_FILE).write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     _write_words(model.words, path / _VOCABULARY_FILE)
     _write_words(model.rare_words, path / _RARE_WORDS_FILE)
     np.save(path / _WORD_FREQUENCIES_FILE, model.word_frequencies)
@@ -173,10 +187,7 @@ def _write_files(model: SavedModel, path: Path) -> None:
         np.save(_keys_file(path, length), table.keys)
         np.save(_frequencies_file(path, length), table.frequencies)
     if model.kneser_ney is not None:
-        np.save(
-            path / _CONTINUATION_FREQUENCIES_FILE,
-            model.kneser_ney.continuation_frequencies,
-        )
+        np.save(path / _CONTINUATION_FREQUENCIES_FILE, model.kneser_ney.continuation_frequencies)
         for length, table in enumerate(model.kneser_ney.backoff_tables, start=2):
             np.save(_backoff_keys_file(path, length), table.keys)
             np.save(_backoff_weights_file(path, length), table.frequencies)
@@ -211,9 +222,7 @@ def _check_consistency(model: SavedModel) -> None:
     tables = model.ngram_tables
     if model.kneser_ney is not None:
         tables += model.kneser_ney.backoff_tables
-        if model.kneser_ney.continuation_frequencies.shape != (
-            model.word_frequencies.shape
-        ):
+        if model.kneser_ney.continuation_frequencies.shape != (model.word_frequencies.shape):
             raise ValueError("the word frequency files differ in size")
     for table in tables:
         if table.keys.dtype != np.uint64 or table.keys.shape != table.frequencies.shape:
@@ -225,9 +234,7 @@ def _format_errors(path: Path) -> Iterator[None]:
     try:
         yield
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        raise exceptions.ModelFormatError(
-            f"Cannot load a model from {path}: {error}"
-        ) from error
+        raise exceptions.ModelFormatError(f"Cannot load a model from {path}: {error}") from error
 
 
 def _keys_file(path: Path, length: int) -> Path:

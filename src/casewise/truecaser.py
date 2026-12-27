@@ -44,28 +44,26 @@ class Truecaser:
         'she moved to New York'
     """
 
-    def __init__(
-        self, model: storage.SavedModel, tokenizer: tokenization.Tokenizer
-    ) -> None:
+    def __init__(self, model: storage.SavedModel, tokenizer: tokenization.Tokenizer) -> None:
         """Prepare a model for use. `Truecaser.load` is usually more convenient.
 
         Raises:
-            ModelFormatError: If the model was trained with another tokenizer.
+            exceptions.ModelFormatError: If the model was trained with another tokenizer.
+
+        Args:
+            model: Trained model data.
+            tokenizer: Tokenizer used to split input text.
         """
         if tokenizer.name != model.metadata.tokenizer_name:
             raise exceptions.ModelFormatError(
-                f"The model needs the tokenizer {model.metadata.tokenizer_name!r}, "
-                f"not {tokenizer.name!r}"
+                f"The model needs the tokenizer {model.metadata.tokenizer_name!r}, not {tokenizer.name!r}"
             )
         self._tokenizer = tokenizer
         self._words = model.words
         self._patterns = model.metadata.capital_patterns
-        self._word_ids_by_key = vocabulary.find_candidates(
-            model.words, model.word_frequencies, model.metadata.config
-        )
+        self._word_ids_by_key = vocabulary.find_candidates(model.words, model.word_frequencies, model.metadata.config)
         self._rare_forms_by_key = {
-            key: tuple(forms)
-            for key, forms in itertools.groupby(model.rare_words, casing.lookup_key)
+            key: tuple(forms) for key, forms in itertools.groupby(model.rare_words, casing.lookup_key)
         }
         self._language_model = _create_language_model(model)
 
@@ -73,17 +71,26 @@ class Truecaser:
     def load(cls, path: Path, tokenizer: tokenization.Tokenizer | None = None) -> Self:
         """Load a model from disk.
 
+        A missing, damaged or incompatible model raises `exceptions.ModelFormatError`.
+
         Args:
             path: Model directory written by `casewise.train`.
             tokenizer: The tokenizer used in training, if it was not the default.
 
-        Raises:
-            ModelFormatError: If the model cannot be used.
+        Returns:
+            A ready-to-use truecaser.
         """
         return cls(storage.load(path), tokenizer or tokenization.UnicodeTokenizer())
 
     def is_known(self, word: str) -> bool:
-        """Tell whether the model saw a word in training, in any casing."""
+        """Tell whether the model saw a word in training, in any casing.
+
+        Args:
+            word: Word to check.
+
+        Returns:
+            Whether the word or another casing of it appeared in training.
+        """
         key = casing.lookup_key(word)
         return key in self._word_ids_by_key or key in self._rare_forms_by_key
 
@@ -94,6 +101,9 @@ class Truecaser:
             text: The sentence, in any casing.
             capitalize_first: Start the sentence with a capital, for readers. By
                 default the first word gets the casing it would have elsewhere.
+
+        Returns:
+            The sentence with its casing restored.
         """
         return next(self.truecase_lines([text], capitalize_first=capitalize_first))
 
@@ -111,13 +121,13 @@ class Truecaser:
             capitalize_first: Start each sentence with a capital.
             lines_per_batch: Lines decoded together. Larger batches are faster, but
                 delay the output.
+
+        Yields:
+            Sentences with their casing restored, in input order.
         """
         for batch in compatibility.batched(lines, lines_per_batch):
             sentences = [self._analyze(line) for line in batch]
-            lattices = [
-                [candidates.word_ids for candidates in sentence.candidates]
-                for sentence in sentences
-            ]
+            lattices = [[candidates.word_ids for candidates in sentence.candidates] for sentence in sentences]
             choices = decoding.decode(lattices, self._language_model)
             for sentence, choice in zip(sentences, choices, strict=True):
                 yield self._render(sentence, choice, capitalize_first)
@@ -126,7 +136,7 @@ class Truecaser:
         spans = list(self._tokenizer.find_spans(text))
         tokens = [text[start:end] for start, end in spans]
         starts = corpus.flag_sentence_starts(tokens)
-        is_upper_line = text.isupper()
+        is_upper_line = corpus.is_upper_line(text)
         return _Sentence(
             text=text,
             spans=spans,
@@ -134,10 +144,7 @@ class Truecaser:
             first_word=starts.index(True) if True in starts else None,
             candidates=[
                 self._find_candidates(
-                    token,
-                    is_case_informative=not (
-                        is_upper_line or corpus.is_positional_capital(token, is_start)
-                    ),
+                    token, is_case_informative=not (is_upper_line or corpus.is_positional_capital(token, is_start))
                 )
                 for token, is_start in zip(tokens, starts, strict=True)
             ],
@@ -147,9 +154,7 @@ class Truecaser:
         key = casing.lookup_key(token)
         word_ids = self._word_ids_by_key.get(key)
         if word_ids is not None:
-            forms = tuple(
-                self._words[word_id - constants.FIRST_WORD_ID] for word_id in word_ids
-            )
+            forms = tuple(self._words[word_id - constants.FIRST_WORD_ID] for word_id in word_ids)
             return _Candidates(word_ids, forms)
 
         word = casing.normalize(token)
@@ -177,17 +182,10 @@ class Truecaser:
                 word_id_by_form.setdefault(form, word_id)
         return _Candidates(tuple(word_id_by_form.values()), tuple(word_id_by_form))
 
-    def _render(
-        self, sentence: _Sentence, choice: list[int], capitalize_first: bool
-    ) -> str:
-        words = [
-            candidates.forms[index]
-            for candidates, index in zip(sentence.candidates, choice, strict=True)
-        ]
+    def _render(self, sentence: _Sentence, choice: list[int], capitalize_first: bool) -> str:
+        words = [candidates.forms[index] for candidates, index in zip(sentence.candidates, choice, strict=True)]
         if capitalize_first and sentence.first_word is not None:
-            words[sentence.first_word] = casing.capitalize_sentence_start(
-                words[sentence.first_word], self._patterns
-            )
+            words[sentence.first_word] = casing.capitalize_sentence_start(words[sentence.first_word], self._patterns)
         replacements = [
             token if casing.normalize(token) == word else word
             for token, word in zip(sentence.tokens, words, strict=True)
