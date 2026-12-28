@@ -24,17 +24,7 @@ from typing import Final
 import numpy as np
 import numpy.typing as npt
 
-from casewise import (
-    casing,
-    corpus,
-    evaluation,
-    models,
-    parallel,
-    storage,
-    tokenization,
-    training,
-    truecaser,
-)
+from casewise import casing, corpus, evaluation, models, parallel, storage, tokenization, training, truecaser
 
 _LOGGER: Final = logging.getLogger("casewise")
 _ALL_RESULTS_FILE: Final = "all.csv"
@@ -84,7 +74,12 @@ class OptimisationReport:
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class _Candidate:
-    """A saved model that waits for its evaluation."""
+    """A saved model that waits for its evaluation.
+
+    Attributes:
+        config: Settings the model was trained with.
+        path: Directory of the model.
+    """
 
     config: models.TrainingConfig
     path: Path
@@ -127,6 +122,10 @@ def optimise(
     so on. Train the model you want with one of these files, then evaluate it on text
     that was used neither here nor for training.
 
+    Besides the error below, `CorpusError` means that a text is not UTF-8 or the corpus has
+    nothing to learn from, `MissingDependencyError` that the ``train`` extra is not
+    installed, and `ValueError` that the validation text has no words to compare.
+
     Args:
         corpus_paths: Text for training, as for `casewise.train`.
         validation_paths: Correctly cased text that is not part of the training text, in
@@ -138,11 +137,11 @@ def optimise(
         tokenizer: Replacement for the default tokenizer.
         limits: Machine resources to use. Each worker holds one model in memory.
 
+    Returns:
+        The recommended choices, the baseline and the results of all trials.
+
     Raises:
-        CorpusError: If a text is not UTF-8 or the corpus has nothing to learn from.
         FileExistsError: If the output path exists.
-        MissingDependencyError: If the ``train`` extra is not installed.
-        ValueError: If the validation text has no words to compare.
     """
     baseline = config or models.TrainingConfig()
     tokenizer = tokenizer or tokenization.UnicodeTokenizer()
@@ -153,14 +152,10 @@ def optimise(
 
     configs = _list_configs(baseline, space or models.SearchSpace())
     _LOGGER.info("Comparing %d combinations of settings", len(configs))
-    with tempfile.TemporaryDirectory(
-        dir=limits.work_dir, prefix="casewise-"
-    ) as directory:
+    with tempfile.TemporaryDirectory(dir=limits.work_dir, prefix="casewise-") as directory:
         # Closing the generator deletes the counts, even if an evaluation fails.
         with contextlib.closing(
-            _build_models(
-                list(corpus_paths), configs, Path(directory), tokenizer, limits
-            )
+            _build_models(list(corpus_paths), configs, Path(directory), tokenizer, limits)
         ) as candidates:
             outcomes, front = _evaluate_models(
                 candidates,
@@ -185,42 +180,34 @@ def optimise(
 
 
 def list_varied_settings(trials: Iterable[Trial]) -> list[str]:
-    """Return the names of the settings that are not the same in all trials."""
+    """Return the names of the settings that are not the same in all trials.
+
+    Args:
+        trials: The trials to compare.
+
+    Returns:
+        The names in the order of the fields of `casewise.TrainingConfig`.
+    """
     settings = [trial.config.model_dump() for trial in trials]
-    return [
-        name
-        for name in models.TrainingConfig.model_fields
-        if len({values[name] for values in settings}) > 1
-    ]
+    return [name for name in models.TrainingConfig.model_fields if len({values[name] for values in settings}) > 1]
 
 
-def _list_configs(
-    baseline: models.TrainingConfig, space: models.SearchSpace
-) -> list[models.TrainingConfig]:
+def _list_configs(baseline: models.TrainingConfig, space: models.SearchSpace) -> list[models.TrainingConfig]:
     """Return the baseline and all combinations, sorted by the vocabulary they need."""
     values = {name: choices for name, choices in space if choices}
     combinations = [
         baseline.model_copy(update=dict(zip(values, combination, strict=True)))
         for combination in itertools.product(*values.values())
     ]
-    distinct = dict.fromkeys(
-        _reset_unused_settings(config, baseline) for config in combinations
-    )
+    distinct = dict.fromkeys(_reset_unused_settings(config, baseline) for config in combinations)
     return sorted(dict.fromkeys((baseline, *distinct)), key=_get_vocabulary_settings)
 
 
-def _reset_unused_settings(
-    config: models.TrainingConfig, baseline: models.TrainingConfig
-) -> models.TrainingConfig:
+def _reset_unused_settings(config: models.TrainingConfig, baseline: models.TrainingConfig) -> models.TrainingConfig:
     """Make combinations equal if they differ only in settings without effect."""
     if config.order > 1:
         return config
-    return config.model_copy(
-        update={
-            "smoothing": baseline.smoothing,
-            "min_ngram_count": baseline.min_ngram_count,
-        }
-    )
+    return config.model_copy(update={"smoothing": baseline.smoothing, "min_ngram_count": baseline.min_ngram_count})
 
 
 def _get_vocabulary_settings(config: models.TrainingConfig) -> tuple[int, int]:
@@ -241,17 +228,14 @@ def _build_models(
         group_configs = list(group)
         last = first + len(group_configs) - 1
         _LOGGER.info(
-            "Counting the text for min_word_count %d and max_vocabulary_size %d "
-            "(combinations %d to %d)",
+            "Counting the text for min_word_count %d and max_vocabulary_size %d (combinations %d to %d)",
             *vocabulary,
             first,
             last,
         )
         first = last + 1
         longest = max(group_configs, key=lambda config: config.order)
-        with training.count_corpus(
-            corpus_paths, longest, tokenizer=tokenizer, limits=limits
-        ) as counted_corpus:
+        with training.count_corpus(corpus_paths, longest, tokenizer=tokenizer, limits=limits) as counted_corpus:
             for config in group_configs:
                 path = directory / f"{next(numbers)}.model"
                 storage.save(training.build_model(counted_corpus, config), path)
@@ -279,15 +263,10 @@ def _evaluate_models(
     outcomes: list[_Outcome] = []
     front: list[_Outcome] = []
     evaluate = functools.partial(
-        _evaluate_model,
-        validation_paths=validation_paths,
-        tokenizer=tokenizer,
-        block_size=limits.block_size,
+        _evaluate_model, validation_paths=validation_paths, tokenizer=tokenizer, block_size=limits.block_size
     )
     with parallel.create_executor(workers) as executor:
-        for outcome in parallel.map_in_order(
-            executor, evaluate, candidates, buffer_size=workers
-        ):
+        for outcome in parallel.map_in_order(executor, evaluate, candidates, buffer_size=workers):
             outcomes.append(outcome)
             _LOGGER.info(
                 "%d of %d: accuracy %.2f%%, %.1f MB",
@@ -305,18 +284,12 @@ def _evaluate_models(
 
 
 def _evaluate_model(
-    candidate: _Candidate,
-    *,
-    validation_paths: Sequence[Path],
-    tokenizer: tokenization.Tokenizer,
-    block_size: int,
+    candidate: _Candidate, *, validation_paths: Sequence[Path], tokenizer: tokenization.Tokenizer, block_size: int
 ) -> _Outcome:
     model = truecaser.Truecaser.load(candidate.path, tokenizer)
     errors = array.array("B")
 
-    def record_errors(
-        comparisons: Iterable[evaluation.Comparison],
-    ) -> Iterator[evaluation.Comparison]:
+    def record_errors(comparisons: Iterable[evaluation.Comparison]) -> Iterator[evaluation.Comparison]:
         for comparison in comparisons:
             errors.append(comparison.expected != comparison.predicted)
             yield comparison
@@ -339,9 +312,7 @@ def _find_front(outcomes: Iterable[_Outcome]) -> list[_Outcome]:
     Of several outcomes with the same accuracy and size, only the first is returned.
     """
     front: list[_Outcome] = []
-    for outcome in sorted(
-        outcomes, key=lambda outcome: (-outcome.report.accuracy, outcome.size)
-    ):
+    for outcome in sorted(outcomes, key=lambda outcome: (-outcome.report.accuracy, outcome.size)):
         if not front or outcome.size < front[-1].size:
             front.append(outcome)
     return front
@@ -355,9 +326,7 @@ def _is_chance(errors: npt.NDArray[np.uint8], best: npt.NDArray[np.uint8]) -> bo
     """
     only_first = int(np.bitwise_count(errors & ~best).sum())
     only_best = int(np.bitwise_count(best & ~errors).sum())
-    return abs(only_first - only_best) <= _CONFIDENCE_FACTOR * math.sqrt(
-        only_first + only_best
-    )
+    return abs(only_first - only_best) <= _CONFIDENCE_FACTOR * math.sqrt(only_first + only_best)
 
 
 def _read_speed_test(paths: Sequence[Path], block_size: int) -> list[str]:
@@ -365,9 +334,7 @@ def _read_speed_test(paths: Sequence[Path], block_size: int) -> list[str]:
     return [line.lower() for line in lines]
 
 
-def _measure_speed(
-    path: Path, lines: Sequence[str], tokenizer: tokenization.Tokenizer
-) -> float:
+def _measure_speed(path: Path, lines: Sequence[str], tokenizer: tokenization.Tokenizer) -> float:
     """Return the words per second in the fastest of several rounds.
 
     Other programs can only slow a round down, so the fastest one is the most reliable.
@@ -393,9 +360,7 @@ def _create_report(
     speeds: dict[models.TrainingConfig, float],
     baseline: models.TrainingConfig,
 ) -> OptimisationReport:
-    ranking = sorted(
-        outcomes, key=lambda outcome: (-outcome.report.accuracy, outcome.size)
-    )
+    ranking = sorted(outcomes, key=lambda outcome: (-outcome.report.accuracy, outcome.size))
     trials = {
         outcome.config: Trial(
             config=outcome.config,
@@ -407,27 +372,16 @@ def _create_report(
         for outcome in ranking
     }
     return OptimisationReport(
-        choices=[trials[outcome.config] for outcome in front],
-        baseline=trials[baseline],
-        trials=list(trials.values()),
+        choices=[trials[outcome.config] for outcome in front], baseline=trials[baseline], trials=list(trials.values())
     )
 
 
-def _write_results(
-    report: OptimisationReport, output_path: Path, limits: models.ResourceLimits
-) -> None:
+def _write_results(report: OptimisationReport, output_path: Path, limits: models.ResourceLimits) -> None:
     with storage.create_directory(output_path) as new_path:
         for number, choice in enumerate(report.choices, start=1):
-            settings = {
-                "training": choice.config.model_dump(mode="json"),
-                "resources": limits.model_dump(mode="json"),
-            }
-            (new_path / f"{number}.json").write_text(
-                json.dumps(settings, indent=2) + "\n", encoding="utf-8"
-            )
-        with (new_path / _ALL_RESULTS_FILE).open(
-            "w", encoding="utf-8", newline=""
-        ) as file:
+            settings = {"training": choice.config.model_dump(mode="json"), "resources": limits.model_dump(mode="json")}
+            (new_path / f"{number}.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+        with (new_path / _ALL_RESULTS_FILE).open("w", encoding="utf-8", newline="") as file:
             rows = [_to_row(trial, report.choices) for trial in report.trials]
             writer = csv.DictWriter(file, fieldnames=list(rows[0]))
             writer.writeheader()
@@ -440,10 +394,7 @@ def _to_row(trial: Trial, choices: Sequence[Trial]) -> dict[str, object]:
         "accuracy": trial.report.accuracy,
         "is_close_to_best": trial.is_close_to_best,
         "unknown_accuracy": trial.report.unknown_accuracy,
-        **{
-            f"{casing_class}_f1": score.f1
-            for casing_class, score in trial.report.class_scores.items()
-        },
+        **{f"{casing_class}_f1": score.f1 for casing_class, score in trial.report.class_scores.items()},
         "size_in_bytes": trial.size,
         "words_per_second": trial.words_per_second,
         **trial.config.model_dump(),

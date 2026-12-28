@@ -18,6 +18,9 @@ def pack_ngrams(*columns: WordIds) -> NgramKeys:
 
     Args:
         *columns: One array per position, from the first word to the last.
+
+    Returns:
+        One key per n-gram. Keys sort by the first word, then by the following ones.
     """
     keys = np.zeros(columns[0].shape, dtype=np.uint64)
     for column in columns:
@@ -40,7 +43,15 @@ class NgramTable:
     frequencies: Frequencies
 
     def look_up(self, keys: NgramKeys, *, missing: float = 0) -> Frequencies:
-        """Return the number for each n-gram, or ``missing`` if there is none."""
+        """Return the number for each n-gram, or ``missing`` if there is none.
+
+        Args:
+            keys: N-grams packed by `pack_ngrams`.
+            missing: Number to return for n-grams that are not in the table.
+
+        Returns:
+            The numbers in the order of the keys.
+        """
         if not len(self.keys):
             return np.full(keys.shape, missing, dtype=np.float32)
         positions = np.searchsorted(self.keys, keys)
@@ -72,13 +83,19 @@ class LanguageModel:
         """Length of the longest n-gram used."""
         return len(self.weights)
 
-    def score(
-        self, before_previous: WordIds, previous: WordIds, current: WordIds
-    ) -> npt.NDArray[np.float64]:
+    def score(self, before_previous: WordIds, previous: WordIds, current: WordIds) -> npt.NDArray[np.float64]:
         """Return the log probability of each current word in its context.
 
         Context words may be `constants.NO_WORD_ID`, at the start of a sentence. The
         weights for the remaining context are then used.
+
+        Args:
+            before_previous: IDs of the words two positions before the current ones.
+            previous: IDs of the words just before the current ones.
+            current: IDs of the words to score.
+
+        Returns:
+            The natural logarithm of each probability, in the order of ``current``.
         """
         weights = np.zeros((self.order, self.order))
         for row, row_weights in enumerate(self.weights):
@@ -120,25 +137,26 @@ class KneserNeyModel:
     ngram_tables: tuple[NgramTable, ...]
     backoff_tables: tuple[NgramTable, ...]
 
-    def score(
-        self, before_previous: WordIds, previous: WordIds, current: WordIds
-    ) -> npt.NDArray[np.float64]:
+    def score(self, before_previous: WordIds, previous: WordIds, current: WordIds) -> npt.NDArray[np.float64]:
         """Return the log probability of each current word in its context.
 
         Context words may be `constants.NO_WORD_ID`, at the start of a sentence. Only
         the n-grams that fit are then used.
+
+        Args:
+            before_previous: IDs of the words two positions before the current ones.
+            previous: IDs of the words just before the current ones.
+            current: IDs of the words to score.
+
+        Returns:
+            The natural logarithm of each probability, in the order of ``current``.
         """
         uniform = self.uniform_weight / len(self.word_frequencies)
-        probabilities = (
-            uniform + (1 - self.uniform_weight) * self.word_frequencies[current]
-        )
+        probabilities = uniform + (1 - self.uniform_weight) * self.word_frequencies[current]
         is_complete = np.ones(current.shape, dtype=np.bool_)
         context: tuple[WordIds, ...] = ()
         for word_ids, ngrams, backoffs in zip(
-            (previous, before_previous),
-            self.ngram_tables,
-            self.backoff_tables,
-            strict=False,
+            (previous, before_previous), self.ngram_tables, self.backoff_tables, strict=False
         ):
             context = (word_ids, *context)
             is_complete &= word_ids != constants.NO_WORD_ID

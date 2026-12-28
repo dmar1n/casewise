@@ -19,12 +19,18 @@ class ProbabilityModel(Protocol):
     """Tells how likely words are after the two words before them."""
 
     def score(
-        self,
-        before_previous: language_model.WordIds,
-        previous: language_model.WordIds,
-        current: language_model.WordIds,
+        self, before_previous: language_model.WordIds, previous: language_model.WordIds, current: language_model.WordIds
     ) -> npt.NDArray[np.float64]:
-        """Return the log probability of each current word in its context."""
+        """Return the log probability of each current word in its context.
+
+        Args:
+            before_previous: IDs of the words two positions before the current ones.
+            previous: IDs of the words just before the current ones.
+            current: IDs of the words to score.
+
+        Returns:
+            The natural logarithm of each probability, in the order of ``current``.
+        """
         ...
 
 
@@ -33,6 +39,10 @@ def decode(lattices: Sequence[Lattice], model: ProbabilityModel) -> list[list[in
 
     Sentences are decoded independently, but share one probability lookup because
     many small lookups are much slower than a large one.
+
+    Args:
+        lattices: The candidates at each position, for each sentence.
+        model: Gives the probability of a candidate in its context.
 
     Returns:
         For each sentence, the index of the chosen candidate at each position. Equal
@@ -64,9 +74,7 @@ def decode(lattices: Sequence[Lattice], model: ProbabilityModel) -> list[list[in
     return choices
 
 
-def _windows(
-    lattice: Lattice,
-) -> Iterator[tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]]:
+def _windows(lattice: Lattice) -> Iterator[tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]]:
     padded = (_NO_CONTEXT, _NO_CONTEXT, *lattice)
     return zip(padded, padded[1:], lattice, strict=False)
 
@@ -75,9 +83,7 @@ def _is_undecided(window: tuple[tuple[int, ...], ...]) -> bool:
     return any(len(candidates) > 1 for candidates in window)
 
 
-def _find_best_path(
-    position_scores: Sequence[npt.NDArray[np.float64] | None],
-) -> list[int]:
+def _find_best_path(position_scores: Sequence[npt.NDArray[np.float64] | None]) -> list[int]:
     """Run second-order Viterbi search.
 
     Args:

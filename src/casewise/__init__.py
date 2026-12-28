@@ -4,20 +4,8 @@ import logging
 
 from casewise.config import Settings, load_settings
 from casewise.evaluation import ClassScore, EvaluationReport, evaluate
-from casewise.exceptions import (
-    CasewiseError,
-    ConfigurationError,
-    CorpusError,
-    MissingDependencyError,
-    ModelFormatError,
-)
-from casewise.models import (
-    InferenceConfig,
-    PreparationConfig,
-    ResourceLimits,
-    SearchSpace,
-    TrainingConfig,
-)
+from casewise.exceptions import CasewiseError, ConfigurationError, CorpusError, MissingDependencyError, ModelFormatError
+from casewise.models import InferenceConfig, PreparationConfig, ResourceLimits, SearchSpace, TrainingConfig
 from casewise.optimise import OptimisationReport, Trial, optimise
 from casewise.preparation import PreparationReport, prepare
 from casewise.tokenization import Tokenizer, UnicodeTokenizer

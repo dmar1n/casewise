@@ -76,9 +76,7 @@ def main() -> None:
                 model_path,
                 casewise.TrainingConfig(min_ngram_count=options.min_ngram_count),
                 limits=casewise.ResourceLimits(
-                    workers=options.workers,
-                    memory_limit=options.memory_limit,
-                    work_dir=training_dir,
+                    workers=options.workers, memory_limit=options.memory_limit, work_dir=training_dir
                 ),
             )
         finally:
@@ -94,19 +92,23 @@ def main() -> None:
         print(f"Model        {_directory_size(model_path) / 1e9:8.2f} GB")
 
 
-def generate_corpus(
-    directory: Path, gigabytes: float, workers: int | None
-) -> list[Path]:
-    """Write random text of about the given size as several files."""
+def generate_corpus(directory: Path, gigabytes: float, workers: int | None) -> list[Path]:
+    """Write random text of about the given size as several files.
+
+    Args:
+        directory: Existing directory for the files.
+        gigabytes: Approximate size of all files together.
+        workers: Number of processes that write files, or None for the default of
+            `concurrent.futures.ProcessPoolExecutor`.
+
+    Returns:
+        The paths of the files.
+    """
     sample = directory / "part-0.txt"
     _write_part(0, directory=directory)
     parts = max(1, round(gigabytes * _BYTES_PER_GIGABYTE / sample.stat().st_size))
     with concurrent.futures.ProcessPoolExecutor(workers) as executor:
-        list(
-            executor.map(
-                functools.partial(_write_part, directory=directory), range(1, parts)
-            )
-        )
+        list(executor.map(functools.partial(_write_part, directory=directory), range(1, parts)))
     return [directory / f"part-{index}.txt" for index in range(parts)]
 
 
@@ -146,9 +148,7 @@ def _tree_memory(process_id: int) -> int:
     try:
         resident_pages = int((process / "statm").read_text().split()[1])
         children = [
-            int(child)
-            for task in (process / "task").iterdir()
-            for child in (task / "children").read_text().split()
+            int(child) for task in (process / "task").iterdir() for child in (task / "children").read_text().split()
         ]
     except OSError:
         return 0  # The process ended while it was being read.

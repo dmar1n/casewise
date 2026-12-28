@@ -20,7 +20,14 @@ class Tokenizer(Protocol):
         ...
 
     def find_spans(self, text: str) -> Iterable[tuple[int, int]]:
-        """Return the start and end of each token, in order and without overlaps."""
+        """Return the start and end of each token, in order and without overlaps.
+
+        Args:
+            text: One line of text.
+
+        Returns:
+            The offsets of each token in the text. The end is not part of the token.
+        """
         ...
 
 
@@ -37,14 +44,28 @@ class UnicodeTokenizer:
         return "unicode-v1"
 
     def find_spans(self, text: str) -> Iterable[tuple[int, int]]:
-        """Return the start and end of each token, in order and without overlaps."""
+        """Return the start and end of each token, in order and without overlaps.
+
+        Args:
+            text: One line of text.
+
+        Returns:
+            The offsets of each token in the text. The end is not part of the token.
+        """
         return [match.span() for match in _TOKEN.finditer(text)]
 
 
-def replace_tokens(
-    text: str, spans: Iterable[tuple[int, int]], replacements: Iterable[str]
-) -> str:
-    """Return the text with every token replaced and its spacing unchanged."""
+def replace_tokens(text: str, spans: Iterable[tuple[int, int]], replacements: Iterable[str]) -> str:
+    """Return the text with every token replaced and its spacing unchanged.
+
+    Args:
+        text: The original text.
+        spans: Start and end of each token, in order and without overlaps.
+        replacements: The new text of each token.
+
+    Returns:
+        The new text.
+    """
     pieces: list[str] = []
     position = 0
     for (start, end), replacement in zip(spans, replacements, strict=True):

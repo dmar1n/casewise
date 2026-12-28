@@ -16,27 +16,36 @@ _Result = TypeVar("_Result")
 
 
 def count_workers(limits: models.ResourceLimits) -> int:
-    """Return the number of worker processes to start."""
+    """Return the number of worker processes to start.
+
+    Args:
+        limits: Machine resources to use.
+
+    Returns:
+        The configured number, or one worker for each available CPU.
+    """
     return limits.workers or compatibility.count_available_cpus()
 
 
 def create_executor(workers: int) -> concurrent.futures.ProcessPoolExecutor:
-    """Return a pool of worker processes that works the same on every Python version."""
+    """Return a pool of worker processes that works the same on every Python version.
+
+    Args:
+        workers: Number of processes.
+
+    Returns:
+        The pool. The caller must shut it down, for example with ``with``.
+    """
     method = multiprocessing.get_start_method()
     if method == "fork":
         # The default on Linux before Python 3.14. A forked process can hang, because
         # it copies the locks of DuckDB's threads but not the threads themselves.
         method = "forkserver"
-    return concurrent.futures.ProcessPoolExecutor(
-        workers, mp_context=multiprocessing.get_context(method)
-    )
+    return concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context(method))
 
 
 def map_in_order(
-    executor: concurrent.futures.Executor,
-    task: Callable[..., _Result],
-    *arguments: Iterable[object],
-    buffer_size: int,
+    executor: concurrent.futures.Executor, task: Callable[..., _Result], *arguments: Iterable[object], buffer_size: int
 ) -> Iterator[_Result]:
     """Yield the results of a task in the order of its arguments.
 
@@ -48,11 +57,12 @@ def map_in_order(
         task: Function to run in the workers.
         *arguments: One iterable for each argument of the task.
         buffer_size: Number of tasks to submit ahead of the result being waited for.
+
+    Yields:
+        The result of the next task, as soon as it is ready.
     """
     calls = zip(*arguments, strict=False)
-    pending = collections.deque(
-        executor.submit(task, *call) for call in itertools.islice(calls, buffer_size)
-    )
+    pending = collections.deque(executor.submit(task, *call) for call in itertools.islice(calls, buffer_size))
     try:
         while pending:
             # Reading ahead before waiting keeps the workers busy.
@@ -85,11 +95,7 @@ def run_on_blocks(
         The results in the order of the blocks. An error in a worker is raised here.
     """
     results = map_in_order(
-        executor,
-        task,
-        itertools.count(),
-        corpus.read_blocks(paths, block_size),
-        buffer_size=queue_size,
+        executor, task, itertools.count(), corpus.read_blocks(paths, block_size), buffer_size=queue_size
     )
     finished_results: list[_Result] = []
     for finished, result in enumerate(results, start=1):

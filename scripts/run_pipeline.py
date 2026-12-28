@@ -34,9 +34,12 @@ class Runner:
             baseline if no other settings were clearly better.
     """
 
-    def __init__(
-        self, raw_paths: Iterable[Path], output_path: Path, settings: casewise.Settings
-    ) -> None:
+    data_path: Path
+    results_path: Path
+    baseline_path: Path
+    final_path: Path
+
+    def __init__(self, raw_paths: Iterable[Path], output_path: Path, settings: casewise.Settings) -> None:
         """Set up the paths. Nothing is read or written until `run` is called.
 
         Args:
@@ -96,10 +99,7 @@ class Runner:
         """Clean the raw text and divide it for training, validation and testing."""
         _LOGGER.info("Preparing %d files", len(self._raw_paths))
         report = casewise.prepare(
-            self._raw_paths,
-            self.data_path,
-            self._settings.preparation,
-            limits=self._settings.resources,
+            self._raw_paths, self.data_path, self._settings.preparation, limits=self._settings.resources
         )
         _LOGGER.info(
             "Read %d lines; kept %d for training, %d for validation, %d for testing",
@@ -110,14 +110,14 @@ class Runner:
         )
 
     def train(self, config: casewise.TrainingConfig, model_path: Path) -> None:
-        """Train a model on the prepared text."""
+        """Train a model on the prepared text.
+
+        Args:
+            config: Settings of the model.
+            model_path: Directory to create for the model.
+        """
         _LOGGER.info("Training %s", model_path.name)
-        casewise.train(
-            [self.data_path / "train.txt.gz"],
-            model_path,
-            config,
-            limits=self._settings.resources,
-        )
+        casewise.train([self.data_path / "train.txt.gz"], model_path, config, limits=self._settings.resources)
 
     def find_best_settings(self) -> casewise.TrainingConfig:
         """Compare many settings on the validation text.
@@ -153,7 +153,14 @@ class Runner:
         return report.choices[0].config
 
     def evaluate(self, model_path: Path) -> casewise.EvaluationReport:
-        """Measure the quality of a model on the test text."""
+        """Measure the quality of a model on the test text.
+
+        Args:
+            model_path: Directory of the model.
+
+        Returns:
+            The scores of the model.
+        """
         model = casewise.Truecaser.load(model_path)
         with self._open_test_text() as lines:
             report = casewise.evaluate(model, lines)
@@ -166,12 +173,14 @@ class Runner:
         return report
 
     def show_examples(self, model_path: Path) -> None:
-        """Restore a few lower-cased sentences of the test text."""
+        """Restore a few lower-cased sentences of the test text.
+
+        Args:
+            model_path: Directory of the model.
+        """
         model = casewise.Truecaser.load(model_path)
         with self._open_test_text() as lines:
-            originals = [
-                line.rstrip("\n") for line in itertools.islice(lines, _EXAMPLE_COUNT)
-            ]
+            originals = [line.rstrip("\n") for line in itertools.islice(lines, _EXAMPLE_COUNT)]
         restored_lines = model.truecase_lines(line.lower() for line in originals)
         for original, restored in zip(originals, restored_lines, strict=True):
             _LOGGER.info("Original: %s", original)
@@ -186,9 +195,7 @@ def main() -> None:
     """Read the arguments, set up logging and run all steps."""
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("raw", nargs="+", type=Path, help="files with the raw text")
-    parser.add_argument(
-        "--output", type=Path, required=True, help="directory to create"
-    )
+    parser.add_argument("--output", type=Path, required=True, help="directory to create")
     options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     Runner(options.raw, options.output, casewise.load_settings()).run()

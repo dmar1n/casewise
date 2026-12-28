@@ -33,9 +33,7 @@ def test_project_file_is_valid_and_lists_every_setting() -> None:
     }
 
 
-def test_sources_are_combined_by_priority(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_sources_are_combined_by_priority(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     file = {"order": 1, "min_word_count": 5, "min_ngram_count": 6}
     path = _write(tmp_path / "settings.json", json.dumps({"training": file}))
     monkeypatch.setenv("CASEWISE_TRAINING__ORDER", "2")
@@ -73,9 +71,7 @@ INVALID_FILES = [
 
 
 @pytest.mark.parametrize(("content", "message"), INVALID_FILES)
-def test_invalid_files_are_explained(
-    tmp_path: Path, content: str, message: str
-) -> None:
+def test_invalid_files_are_explained(tmp_path: Path, content: str, message: str) -> None:
     path = _write(tmp_path / "settings.json", content)
 
     with pytest.raises(casewise.ConfigurationError, match=message):

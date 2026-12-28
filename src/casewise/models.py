@@ -82,6 +82,19 @@ class SearchSpace(pydantic.BaseModel, frozen=True, extra="forbid"):
 
     The attributes are those of `TrainingConfig`. By default, only settings that made a
     difference in tests on several corpora have values.
+
+    Attributes:
+        order: Values for `TrainingConfig.order`.
+        smoothing: Values for `TrainingConfig.smoothing`.
+        min_word_count: Values for `TrainingConfig.min_word_count`.
+        min_ngram_count: Values for `TrainingConfig.min_ngram_count`.
+        max_vocabulary_size: Values for `TrainingConfig.max_vocabulary_size`.
+        max_candidates: Values for `TrainingConfig.max_candidates`.
+        min_candidate_share: Values for `TrainingConfig.min_candidate_share`.
+        min_pattern_words: Values for `TrainingConfig.min_pattern_words`.
+        min_pattern_share: Values for `TrainingConfig.min_pattern_share`.
+        max_pattern_prefix: Values for `TrainingConfig.max_pattern_prefix`.
+        uniform_weight: Values for `TrainingConfig.uniform_weight`.
     """
 
     order: tuple[int, ...] = (1, 2, 3)
@@ -133,9 +146,7 @@ class InferenceConfig(pydantic.BaseModel, frozen=True, extra="forbid"):
     """
 
     capitalize_first: bool = False
-    lines_per_batch: int = pydantic.Field(
-        default=constants.DEFAULT_LINES_PER_BATCH, ge=1
-    )
+    lines_per_batch: int = pydantic.Field(default=constants.DEFAULT_LINES_PER_BATCH, ge=1)
 
 
 class TrainingStatistics(pydantic.BaseModel, frozen=True, extra="forbid"):

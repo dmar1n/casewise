@@ -15,5 +15,12 @@ class ApostropheTokenizer:
         return "apostrophe-v1"
 
     def find_spans(self, text: str) -> Iterable[tuple[int, int]]:
-        """Return the start and end of each token."""
+        """Return the start and end of each token.
+
+        Args:
+            text: One line of text.
+
+        Returns:
+            The offsets of each token in the text. The end is not part of the token.
+        """
         return [match.span() for match in self._TOKEN.finditer(text)]

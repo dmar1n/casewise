@@ -40,24 +40,15 @@ def results(
     """Return a report and the directory with its files."""
     corpus_path, validation_path = paths
     output_path = tmp_path_factory.mktemp("optimise") / "results"
-    report = casewise.optimise(
-        [corpus_path], [validation_path], output_path, SMALL_SPACE, limits=LIMITS
-    )
+    report = casewise.optimise([corpus_path], [validation_path], output_path, SMALL_SPACE, limits=LIMITS)
     return report, output_path
 
 
-def test_every_useful_combination_is_tried_once(
-    results: tuple[casewise.OptimisationReport, Path],
-) -> None:
+def test_every_useful_combination_is_tried_once(results: tuple[casewise.OptimisationReport, Path]) -> None:
     report, _ = results
 
     tried = [
-        (
-            trial.config.order,
-            trial.config.smoothing,
-            trial.config.min_word_count,
-            trial.config.min_ngram_count,
-        )
+        (trial.config.order, trial.config.smoothing, trial.config.min_word_count, trial.config.min_ngram_count)
         for trial in report.trials
     ]
     # Single words have no n-grams to smooth or to leave out, so they count only once
@@ -73,41 +64,22 @@ def test_the_log_explains_why_the_text_is_counted_again(
     # the log does not say what the new counts are for.
     corpus_path, validation_path = paths
     space = casewise.SearchSpace(
-        order=(1, 2),
-        smoothing=(),
-        min_word_count=(1, 2),
-        min_ngram_count=(),
-        min_candidate_share=(),
+        order=(1, 2), smoothing=(), min_word_count=(1, 2), min_ngram_count=(), min_candidate_share=()
     )
     config = casewise.TrainingConfig(order=2, min_word_count=2, max_vocabulary_size=50)
 
     with caplog.at_level(logging.INFO, logger="casewise"):
-        casewise.optimise(
-            [corpus_path],
-            [validation_path],
-            tmp_path / "results",
-            space,
-            config=config,
-            limits=LIMITS,
-        )
+        casewise.optimise([corpus_path], [validation_path], tmp_path / "results", space, config=config, limits=LIMITS)
 
-    messages = [
-        record.getMessage()
-        for record in caplog.records
-        if record.getMessage().startswith("Counting the text")
-    ]
+    messages = [record.getMessage() for record in caplog.records if record.getMessage().startswith("Counting the text")]
     assert messages == [
-        "Counting the text for min_word_count 1 and max_vocabulary_size 50 "
-        "(combinations 1 to 2)",
-        "Counting the text for min_word_count 2 and max_vocabulary_size 50 "
-        "(combinations 3 to 4)",
+        "Counting the text for min_word_count 1 and max_vocabulary_size 50 (combinations 1 to 2)",
+        "Counting the text for min_word_count 2 and max_vocabulary_size 50 (combinations 3 to 4)",
     ]
 
 
 def test_scores_are_those_of_a_normally_trained_model(
-    results: tuple[casewise.OptimisationReport, Path],
-    paths: tuple[Path, Path],
-    tmp_path: Path,
+    results: tuple[casewise.OptimisationReport, Path], paths: tuple[Path, Path], tmp_path: Path
 ) -> None:
     # Building models from shared counts must not be a source of differences.
     report, _ = results
@@ -122,25 +94,20 @@ def test_scores_are_those_of_a_normally_trained_model(
         assert size == trial.size
 
 
-def test_no_choice_is_beaten_by_another_model(
-    results: tuple[casewise.OptimisationReport, Path],
-) -> None:
+def test_no_choice_is_beaten_by_another_model(results: tuple[casewise.OptimisationReport, Path]) -> None:
     report, _ = results
 
     for choice in report.choices:
         assert not [
             trial
             for trial in report.trials
-            if trial.report.accuracy >= choice.report.accuracy
-            and trial.size < choice.size
+            if trial.report.accuracy >= choice.report.accuracy and trial.size < choice.size
         ]
     assert report.choices[0].report.accuracy == report.trials[0].report.accuracy
     assert report.choices[0].is_close_to_best
 
 
-def test_a_settings_file_leads_to_the_chosen_model(
-    results: tuple[casewise.OptimisationReport, Path],
-) -> None:
+def test_a_settings_file_leads_to_the_chosen_model(results: tuple[casewise.OptimisationReport, Path]) -> None:
     report, output_path = results
 
     settings = casewise.load_settings(output_path / "1.json")
@@ -149,9 +116,7 @@ def test_a_settings_file_leads_to_the_chosen_model(
     assert settings.resources == LIMITS
 
 
-def test_all_results_are_saved(
-    results: tuple[casewise.OptimisationReport, Path],
-) -> None:
+def test_all_results_are_saved(results: tuple[casewise.OptimisationReport, Path]) -> None:
     report, output_path = results
 
     with (output_path / "all.csv").open(encoding="utf-8", newline="") as file:
@@ -164,22 +129,13 @@ def test_all_results_are_saved(
     assert float(rows[0]["accuracy"]) == report.trials[0].report.accuracy
 
 
-def test_varied_settings_leave_out_what_is_always_the_same(
-    results: tuple[casewise.OptimisationReport, Path],
-) -> None:
+def test_varied_settings_leave_out_what_is_always_the_same(results: tuple[casewise.OptimisationReport, Path]) -> None:
     report, _ = results
 
-    assert list_varied_settings(report.trials) == [
-        "order",
-        "smoothing",
-        "min_word_count",
-        "min_ngram_count",
-    ]
+    assert list_varied_settings(report.trials) == ["order", "smoothing", "min_word_count", "min_ngram_count"]
 
 
-def test_a_failed_evaluation_leaves_nothing_behind(
-    paths: tuple[Path, Path], tmp_path: Path
-) -> None:
+def test_a_failed_evaluation_leaves_nothing_behind(paths: tuple[Path, Path], tmp_path: Path) -> None:
     corpus_path, _ = paths
     validation_path = tmp_path / "validation.txt"
     validation_path.write_text("123\n", encoding="utf-8")
@@ -189,21 +145,13 @@ def test_a_failed_evaluation_leaves_nothing_behind(
     limits = casewise.ResourceLimits(workers=1, work_dir=work_dir)
 
     with pytest.raises(ValueError, match="no words to compare"):
-        casewise.optimise(
-            [corpus_path],
-            [validation_path],
-            tmp_path / "results",
-            space,
-            limits=limits,
-        )
+        casewise.optimise([corpus_path], [validation_path], tmp_path / "results", space, limits=limits)
 
     assert not (tmp_path / "results").exists()
     assert list(work_dir.iterdir()) == []
 
 
-def test_an_existing_directory_is_never_changed(
-    paths: tuple[Path, Path], tmp_path: Path
-) -> None:
+def test_an_existing_directory_is_never_changed(paths: tuple[Path, Path], tmp_path: Path) -> None:
     corpus_path, validation_path = paths
 
     with pytest.raises(FileExistsError, match="already exists"):
@@ -229,16 +177,12 @@ CHANCE_CASES = [
 def test_chance_is_judged_by_the_words_that_only_one_model_gets_wrong(
     first: Sequence[int], second: Sequence[int], expected: bool
 ) -> None:
-    errors, best = (
-        np.packbits(np.array(values, dtype=np.uint8)) for values in (first, second)
-    )
+    errors, best = (np.packbits(np.array(values, dtype=np.uint8)) for values in (first, second))
 
     assert _is_chance(errors, best) is expected
 
 
-def test_settings_files_only_hold_what_training_needs(
-    results: tuple[casewise.OptimisationReport, Path],
-) -> None:
+def test_settings_files_only_hold_what_training_needs(results: tuple[casewise.OptimisationReport, Path]) -> None:
     _, output_path = results
 
     content = json.loads((output_path / "1.json").read_text(encoding="utf-8"))

@@ -37,7 +37,14 @@ class CasingClass(enum.StrEnum):
 
 
 def normalize(text: str) -> str:
-    """Return the NFC form, so equal-looking words compare equal."""
+    """Return the NFC form, so equal-looking words compare equal.
+
+    Args:
+        text: Text in any Unicode normalisation form.
+
+    Returns:
+        The text with characters composed where possible.
+    """
     return unicodedata.normalize("NFC", text)
 
 
@@ -47,6 +54,12 @@ def lookup_key(word: str) -> str:
 
     Uses lower case rather than case folding, which would merge different words
     such as German ``Maße`` and ``Masse``.
+
+    Args:
+        word: A word in any casing.
+
+    Returns:
+        The normalised lower-case form.
 
     Examples:
         >>> lookup_key("McDonald") == lookup_key("MCDONALD")
@@ -58,6 +71,12 @@ def lookup_key(word: str) -> str:
 @functools.lru_cache(maxsize=_REMEMBERED_WORDS)
 def classify(word: str) -> CasingClass:
     """Return the casing class of a word.
+
+    Args:
+        word: The word to classify. Letters without case are ignored.
+
+    Returns:
+        The class that describes all cased letters of the word.
 
     Examples:
         >>> [str(classify(word)) for word in ("the", "The", "THE", "iPhone", "42")]
@@ -74,7 +93,14 @@ def classify(word: str) -> CasingClass:
 
 
 def to_upper(key: str) -> str | None:
-    """Return the upper-case form, or None if it would change the letters."""
+    """Return the upper-case form, or None if it would change the letters.
+
+    Args:
+        key: The lookup key of the word.
+
+    Returns:
+        The upper-case form, or None if its lookup key would be a different one.
+    """
     return _if_same_word(key.upper(), key)
 
 
@@ -106,6 +132,13 @@ def capitalize_sentence_start(word: str, patterns: Mapping[str, CapitalPattern])
     Words that already contain a capital are returned unchanged. Patterns that keep
     the first letter lower case mark names, so they do not apply here: Irish
     ``bhfuil`` becomes ``Bhfuil``.
+
+    Args:
+        word: The first word of a sentence.
+        patterns: Exceptions learned by `learn_capital_patterns`.
+
+    Returns:
+        The capitalised word, or the same word if it cannot be capitalised.
     """
     if classify(word) is not CasingClass.LOWER or not _is_cased(word[0]):
         return word
@@ -128,9 +161,7 @@ def learn_capital_patterns(
         Patterns by lower-case prefix. Only prefixes that differ from what a shorter
         prefix already implies are included.
     """
-    pattern_counts: dict[str, collections.Counter[CapitalPattern]] = (
-        collections.defaultdict(collections.Counter)
-    )
+    pattern_counts: dict[str, collections.Counter[CapitalPattern]] = collections.defaultdict(collections.Counter)
     for word in words:
         if classify(word) not in (CasingClass.TITLE, CasingClass.MIXED):
             continue
@@ -177,8 +208,7 @@ def _apply_pattern(key: str, pattern: CapitalPattern) -> str | None:
     # str.title() handles letters with a separate title-case form, such as Croatian ǆ.
     first = key[0].title() if pattern[0] else key[0]
     rest = "".join(
-        letter.upper() if is_upper else letter
-        for letter, is_upper in zip(key[1:], pattern[1:], strict=False)
+        letter.upper() if is_upper else letter for letter, is_upper in zip(key[1:], pattern[1:], strict=False)
     )
     return _if_same_word(first + rest + key[len(pattern) :], key)
 
