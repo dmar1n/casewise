@@ -9,13 +9,7 @@ _EXAMPLES = Path(__file__).parent / "examples"
 project = "casewise"
 release = importlib.metadata.version(project)
 
-extensions = [
-    "myst_parser",
-    "sphinx.ext.autodoc",
-    "sphinx.ext.doctest",
-    "sphinx.ext.napoleon",
-    "sphinx.ext.viewcode",
-]
+extensions = ["myst_parser", "sphinx.ext.autodoc", "sphinx.ext.doctest", "sphinx.ext.napoleon", "sphinx.ext.viewcode"]
 # Single backticks in docstrings name Python objects. Names without an entry in the
 # API reference are shown as plain code.
 default_role = "py:obj"

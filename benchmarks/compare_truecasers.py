@@ -126,10 +126,16 @@ class Result:
 class Unchanged:
     """Leaves lower-cased text as it is, which is what any tool must beat."""
 
-    def truecase_lines(
-        self, lines: Iterable[str], *, lines_per_batch: int = 1
-    ) -> Iterator[str]:
-        """Return the lines unchanged."""
+    def truecase_lines(self, lines: Iterable[str], *, lines_per_batch: int = 1) -> Iterator[str]:
+        """Return the lines unchanged.
+
+        Args:
+            lines: Lower-cased lines.
+            lines_per_batch: Ignored, because nothing is computed.
+
+        Yields:
+            Each line as it was given.
+        """
         yield from lines
 
 
@@ -137,35 +143,46 @@ class Moses:
     """The truecaser of sacremoses, with its own tokenizer and default options."""
 
     def __init__(self, language_code: str) -> None:
-        """Create a truecaser that still has to be trained."""
+        """Create a truecaser that still has to be trained.
+
+        Args:
+            language_code: Language of the text, which decides how sacremoses divides it
+                into tokens.
+        """
         # sacremoses is not a dependency of this project and has no type information.
         module = importlib.import_module("sacremoses")
         self._tokenizer = module.MosesTokenizer(lang=language_code)
         self._truecaser = module.MosesTruecaser()
 
     def train(self, lines: Iterable[str], model_path: Path, workers: int) -> None:
-        """Count the casings of all words and save the model."""
+        """Count the casings of all words and save the model.
+
+        Args:
+            lines: Correctly cased sentences.
+            model_path: File to save the model to.
+            workers: Number of processes that divide the lines into tokens.
+        """
         with parallel.create_executor(workers) as executor:
-            tokens = executor.map(
-                self._tokenizer.tokenize, lines, chunksize=_TOKENS_PER_TASK
-            )
+            tokens = executor.map(self._tokenizer.tokenize, lines, chunksize=_TOKENS_PER_TASK)
             self._truecaser.train(tokens, save_to=str(model_path))
 
-    def truecase_lines(
-        self, lines: Iterable[str], *, lines_per_batch: int = 1
-    ) -> Iterator[str]:
-        """Restore one line after the other."""
+    def truecase_lines(self, lines: Iterable[str], *, lines_per_batch: int = 1) -> Iterator[str]:
+        """Restore one line after the other.
+
+        Args:
+            lines: Lower-cased lines.
+            lines_per_batch: Ignored, because sacremoses has no batches.
+
+        Yields:
+            Each line with its casing restored and its spaces unchanged.
+        """
         for line in lines:
             # Tokens are escaped for the truecaser, so that `<` does not start a tag.
             escaped = self._tokenizer.tokenize(line)
             tokens = self._tokenizer.tokenize(line, escape=False)
             cased = self._truecaser.truecase(" ".join(escaped))
             yield copy_casing(
-                line,
-                (
-                    token if "&" in result else result
-                    for token, result in zip(tokens, cased, strict=True)
-                ),
+                line, (token if "&" in result else result for token, result in zip(tokens, cased, strict=True))
             )
 
 
@@ -177,13 +194,23 @@ class SavedOutput:
     """
 
     def __init__(self, path: Path) -> None:
-        """Remember where the output is."""
+        """Remember where the output is.
+
+        Args:
+            path: File with the output of the other tool.
+        """
         self._path = path
 
-    def truecase_lines(
-        self, lines: Iterable[str], *, lines_per_batch: int = 1
-    ) -> Iterator[str]:
-        """Return the saved result for each line. The lines must be the same."""
+    def truecase_lines(self, lines: Iterable[str], *, lines_per_batch: int = 1) -> Iterator[str]:
+        """Return the saved result for each line. The lines must be the same.
+
+        Args:
+            lines: The lines that the other tool received, in the same order.
+            lines_per_batch: Ignored, because the results already exist.
+
+        Yields:
+            Each line with the casing of the saved result.
+        """
         with self._path.open(encoding="utf-8") as file:
             for line, sentence in zip(lines, _read_sentences(file), strict=True):
                 yield copy_casing(line, sentence)
@@ -198,8 +225,14 @@ def _read_sentences(file: Iterable[str]) -> Iterator[list[str]]:
 def copy_casing(line: str, tokens: Iterable[str]) -> str:
     """Write cased tokens into the line they come from, which keeps its spaces.
 
-    Raises:
-        ValueError: If a token with letters is not in the rest of the line.
+    A token with letters that is not in the rest of the line causes a `ValueError`.
+
+    Args:
+        line: The lower-cased line.
+        tokens: The cased tokens of the line, in order.
+
+    Returns:
+        The line with the casing of the tokens.
     """
     parts = []
     position = 0
@@ -214,22 +247,12 @@ def copy_casing(line: str, tokens: Iterable[str]) -> str:
 def main() -> None:
     """Read the arguments, then compare the tools for every language."""
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
+    parser.add_argument("exports", nargs="+", type=Path, help="files such as eng_sentences.tsv.bz2")
+    parser.add_argument("--output", type=Path, required=True, help="directory for texts and models")
+    parser.add_argument("--results", type=Path, default=Path("results.csv"), help="file to write")
+    parser.add_argument("--split-only", action="store_true", help="only divide the texts")
     parser.add_argument(
-        "exports", nargs="+", type=Path, help="files such as eng_sentences.tsv.bz2"
-    )
-    parser.add_argument(
-        "--output", type=Path, required=True, help="directory for texts and models"
-    )
-    parser.add_argument(
-        "--results", type=Path, default=Path("results.csv"), help="file to write"
-    )
-    parser.add_argument(
-        "--split-only", action="store_true", help="only divide the texts"
-    )
-    parser.add_argument(
-        "--timing",
-        action="store_true",
-        help="also measure the speed, which needs an otherwise idle computer",
+        "--timing", action="store_true", help="also measure the speed, which needs an otherwise idle computer"
     )
     parser.add_argument("--workers", type=int, help="processes for training")
     options = parser.parse_args()
@@ -250,7 +273,13 @@ def main() -> None:
 
 
 def divide(export_path: Path, directory: Path, limits: casewise.ResourceLimits) -> None:
-    """Create the training and test text of one language."""
+    """Create the training and test text of one language.
+
+    Args:
+        export_path: Compressed export with the sentences of the language.
+        directory: Directory to create for the texts.
+        limits: Machine resources to use.
+    """
     directory.mkdir(parents=True)
     raw_path = directory / "raw.txt"
     with (
@@ -262,22 +291,16 @@ def divide(export_path: Path, directory: Path, limits: casewise.ResourceLimits) 
     casewise.prepare(
         [raw_path],
         directory / "data",
-        casewise.PreparationConfig(
-            validation_share=_VALIDATION_SHARE, test_share=_TEST_SHARE
-        ),
+        casewise.PreparationConfig(validation_share=_VALIDATION_SHARE, test_share=_TEST_SHARE),
         limits=limits,
     )
     test_lines = corpus.read_lines([directory / "data" / "test.txt.gz"])
     recorder = _Recorder()
     # Consuming the comparison sends every test line through the recorder.
-    for _ in evaluation.compare(
-        recorder, filter(None, test_lines), tokenization.UnicodeTokenizer()
-    ):
+    for _ in evaluation.compare(recorder, filter(None, test_lines), tokenization.UnicodeTokenizer()):
         pass
     (directory / _CORENLP_INPUT).write_text(
-        "".join(f"{line}\n" for line in recorder.lines),
-        encoding="utf-8",
-        newline="\n",
+        "".join(f"{line}\n" for line in recorder.lines), encoding="utf-8", newline="\n"
     )
 
 
@@ -287,23 +310,26 @@ class _Recorder(Unchanged):
     def __init__(self) -> None:
         self.lines: list[str] = []
 
-    def truecase_lines(
-        self, lines: Iterable[str], *, lines_per_batch: int = 1
-    ) -> Iterator[str]:
+    def truecase_lines(self, lines: Iterable[str], *, lines_per_batch: int = 1) -> Iterator[str]:
         for line in lines:
             self.lines.append(line)
             yield line
 
 
-def compare_tools(
-    language: str, directory: Path, limits: casewise.ResourceLimits
-) -> list[Result]:
-    """Train and test all tools for one language."""
+def compare_tools(language: str, directory: Path, limits: casewise.ResourceLimits) -> list[Result]:
+    """Train and test all tools for one language.
+
+    Args:
+        language: Language of the texts.
+        directory: Directory created by `divide`.
+        limits: Machine resources to use for training.
+
+    Returns:
+        One result for each tool, in the order of testing.
+    """
     training_path = directory / "data" / "train.txt.gz"
-    training_sentences = sum(1 for line in corpus.read_lines([training_path]) if line)
-    references = list(
-        filter(None, corpus.read_lines([directory / "data" / "test.txt.gz"]))
-    )
+    training_sentences = sum(bool(line) for line in corpus.read_lines([training_path]))
+    references = list(filter(None, corpus.read_lines([directory / "data" / "test.txt.gz"])))
     inputs = (directory / _CORENLP_INPUT).read_text(encoding="utf-8").split("\n")[:-1]
 
     results = []
@@ -312,9 +338,7 @@ def compare_tools(
         tool = create_tool()
         hits = [
             expected == predicted
-            for expected, predicted in evaluation.compare(
-                tool.truecaser, references, tokenization.UnicodeTokenizer()
-            )
+            for expected, predicted in evaluation.compare(tool.truecaser, references, tokenization.UnicodeTokenizer())
         ]
         if isinstance(tool.truecaser, Moses):
             moses_hits = hits
@@ -325,9 +349,7 @@ def compare_tools(
             words=len(hits),
             errors=hits.count(False),
             accuracy=hits.count(True) / len(hits),
-            differs_from_sacremoses=(
-                None if moses_hits is None else _differ(hits, moses_hits)
-            ),
+            differs_from_sacremoses=(None if moses_hits is None else _differ(hits, moses_hits)),
             size=tool.size,
             settings=tool.settings,
             training_seconds=tool.training_seconds,
@@ -347,28 +369,19 @@ def _remove_timing(result: Result) -> Result:
 
 
 def _list_tools(
-    language: str,
-    directory: Path,
-    training_path: Path,
-    limits: casewise.ResourceLimits,
+    language: str, directory: Path, training_path: Path, limits: casewise.ResourceLimits
 ) -> Iterator[Callable[[], Tool]]:
     yield lambda: Tool(name="all lower case", truecaser=Unchanged())
-    yield functools.partial(
-        _train_moses, _MOSES_CODES[language], directory, training_path, limits
-    )
+    yield functools.partial(_train_moses, _MOSES_CODES[language], directory, training_path, limits)
     output_path = directory / f"{_CORENLP_INPUT}.conll"
     if language == _CORENLP_LANGUAGE and output_path.exists():
         yield lambda: Tool(name="CoreNLP", truecaser=SavedOutput(output_path))
     for name, config in _CASEWISE_SETTINGS.items():
-        yield functools.partial(
-            _train_casewise, name, config, directory, training_path, limits
-        )
+        yield functools.partial(_train_casewise, name, config, directory, training_path, limits)
     yield functools.partial(_optimise_casewise, directory, training_path, limits)
 
 
-def _optimise_casewise(
-    directory: Path, training_path: Path, limits: casewise.ResourceLimits
-) -> Tool:
+def _optimise_casewise(directory: Path, training_path: Path, limits: casewise.ResourceLimits) -> Tool:
     """Train with the best settings for the validation text.
 
     The default settings are kept unless others are clearly better. A lead that chance
@@ -382,27 +395,14 @@ def _optimise_casewise(
             limits=limits,
         )
     best = report.baseline if report.baseline.is_close_to_best else report.choices[0]
-    return _train_casewise(
-        "casewise, optimised",
-        best.config,
-        directory,
-        training_path,
-        limits,
-    )
+    return _train_casewise("casewise, optimised", best.config, directory, training_path, limits)
 
 
-def _train_moses(
-    language_code: str,
-    directory: Path,
-    training_path: Path,
-    limits: casewise.ResourceLimits,
-) -> Tool:
+def _train_moses(language_code: str, directory: Path, training_path: Path, limits: casewise.ResourceLimits) -> Tool:
     model_path = directory / "sacremoses.txt"
     moses = Moses(language_code)
     started = time.perf_counter()
-    moses.train(
-        corpus.read_lines([training_path]), model_path, parallel.count_workers(limits)
-    )
+    moses.train(corpus.read_lines([training_path]), model_path, parallel.count_workers(limits))
     return Tool(
         name="sacremoses",
         truecaser=moses,
@@ -412,11 +412,7 @@ def _train_moses(
 
 
 def _train_casewise(
-    name: str,
-    config: casewise.TrainingConfig,
-    directory: Path,
-    training_path: Path,
-    limits: casewise.ResourceLimits,
+    name: str, config: casewise.TrainingConfig, directory: Path, training_path: Path, limits: casewise.ResourceLimits
 ) -> Tool:
     model_path = directory / f"{name}.model"
     started = time.perf_counter()
@@ -427,10 +423,7 @@ def _train_casewise(
         truecaser=casewise.Truecaser.load(model_path),
         training_seconds=training_seconds,
         size=sum(path.stat().st_size for path in model_path.iterdir()),
-        settings=" ".join(
-            f"{name}={value}"
-            for name, value in config.model_dump(exclude_defaults=True).items()
-        ),
+        settings=" ".join(f"{name}={value}" for name, value in config.model_dump(exclude_defaults=True).items()),
     )
 
 
@@ -440,21 +433,22 @@ def _differ(first: Sequence[bool], second: Sequence[bool]) -> bool:
     Only words that exactly one tool gets right can show a difference. If both were
     equally good, each would get about half of these right.
     """
-    only_first = sum(
-        one and not other for one, other in zip(first, second, strict=True)
-    )
-    only_second = sum(
-        other and not one for one, other in zip(first, second, strict=True)
-    )
-    return abs(only_first - only_second) > _CONFIDENCE_FACTOR * math.sqrt(
-        only_first + only_second
-    )
+    only_first = sum(one and not other for one, other in zip(first, second, strict=True))
+    only_second = sum(other and not one for one, other in zip(first, second, strict=True))
+    return abs(only_first - only_second) > _CONFIDENCE_FACTOR * math.sqrt(only_first + only_second)
 
 
 def measure_speed(truecaser: evaluation.LineTruecaser, lines: Sequence[str]) -> float:
     """Return the words per second in the fastest of several rounds.
 
     Other programs can only slow a round down, so the fastest one is the most reliable.
+
+    Args:
+        truecaser: The tool to measure.
+        lines: Lower-cased lines to restore in every round.
+
+    Returns:
+        The speed, not counting tokens without cased letters as words.
     """
     words = sum(
         casing.classify(token) is not casing.CasingClass.CASELESS
@@ -471,11 +465,14 @@ def measure_speed(truecaser: evaluation.LineTruecaser, lines: Sequence[str]) -> 
 
 
 def write_results(results: Sequence[Result], path: Path) -> None:
-    """Write one row for each language and tool."""
+    """Write one row for each language and tool.
+
+    Args:
+        results: The results of all languages and tools.
+        path: CSV file to write.
+    """
     with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(
-            file, [field.name for field in dataclasses.fields(Result)]
-        )
+        writer = csv.DictWriter(file, [field.name for field in dataclasses.fields(Result)])
         writer.writeheader()
         writer.writerows(map(dataclasses.asdict, results))
 

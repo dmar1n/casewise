@@ -22,9 +22,7 @@ IRISH_PATTERNS = {"bhf": (False, False, True)}
 
 
 @pytest.mark.parametrize(("word", "expected"), CLASS_CASES)
-def test_classify_recognises_casing_in_any_script(
-    word: str, expected: casing.CasingClass
-) -> None:
+def test_classify_recognises_casing_in_any_script(word: str, expected: casing.CasingClass) -> None:
     assert casing.classify(word) is expected
 
 
@@ -59,9 +57,7 @@ def test_generated_forms_never_change_the_word(text: str) -> None:
 
 
 def _learn_patterns(words: list[str]) -> dict[str, casing.CapitalPattern]:
-    return casing.learn_capital_patterns(
-        words, min_words=3, min_share=0.6, max_prefix=3
-    )
+    return casing.learn_capital_patterns(words, min_words=3, min_share=0.6, max_prefix=3)
 
 
 def test_learn_capital_patterns_finds_exceptions_only() -> None:
@@ -91,7 +87,5 @@ SENTENCE_START_CASES = [
 
 
 @pytest.mark.parametrize(("word", "patterns", "expected"), SENTENCE_START_CASES)
-def test_capitalize_sentence_start(
-    word: str, patterns: dict[str, casing.CapitalPattern], expected: str
-) -> None:
+def test_capitalize_sentence_start(word: str, patterns: dict[str, casing.CapitalPattern], expected: str) -> None:
     assert casing.capitalize_sentence_start(word, patterns) == expected

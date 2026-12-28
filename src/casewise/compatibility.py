@@ -16,6 +16,13 @@ def batched(items: Iterable[_Item], size: int) -> Iterator[list[_Item]]:
 
     Python 3.12 and newer offer the same as `itertools.batched`.
 
+    Args:
+        items: The items to divide.
+        size: Most items in one list.
+
+    Yields:
+        The next items in order. Only the last list can be shorter than ``size``.
+
     Raises:
         ValueError: If the size is below 1.
     """
@@ -27,7 +34,11 @@ def batched(items: Iterable[_Item], size: int) -> Iterator[list[_Item]]:
 
 
 def count_available_cpus() -> int:
-    """Return the number of CPUs this process may use, which can be fewer than exist."""
+    """Return the number of CPUs this process may use, which can be fewer than exist.
+
+    Returns:
+        The number of CPUs, or 1 if it is unknown.
+    """
     if sys.version_info >= (3, 13):
         return os.process_cpu_count() or 1
     if sys.platform == "linux":

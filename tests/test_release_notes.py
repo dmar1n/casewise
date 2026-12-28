@@ -25,15 +25,11 @@ CHANGELOG = """# Changelog
 
 @pytest.fixture(scope="module")
 def extract() -> Callable[[str, str, str], str]:
-    function: Callable[[str, str, str], str] = runpy.run_path(str(SCRIPT))[
-        "extract_release_notes"
-    ]
+    function: Callable[[str, str, str], str] = runpy.run_path(str(SCRIPT))["extract_release_notes"]
     return function
 
 
-def test_notes_hold_only_the_entries_of_the_release(
-    extract: Callable[[str, str, str], str],
-) -> None:
+def test_notes_hold_only_the_entries_of_the_release(extract: Callable[[str, str, str], str]) -> None:
     assert extract("0.2.0", "0.2.0", CHANGELOG) == "### Fixed\n\n- A bug.\n"
     assert extract("0.1.0", "0.1.0", CHANGELOG) == "- First version.\n"
 

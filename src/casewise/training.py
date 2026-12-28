@@ -68,6 +68,10 @@ def train(
     n-grams. Intermediate counts go to a temporary directory that is removed at the
     end.
 
+    A `CorpusError` means that the corpus is not UTF-8 or contains nothing to learn from,
+    and a `MissingDependencyError` that the ``train`` extra is not installed. A
+    `FileExistsError` means that the model path exists and may not be replaced.
+
     Args:
         corpus_paths: Correctly cased UTF-8 text with one sentence per line, as
             plain or ``.gz`` files.
@@ -77,11 +81,6 @@ def train(
             needed again to load the model.
         limits: Machine resources to use.
         overwrite: Replace an existing model.
-
-    Raises:
-        CorpusError: If the corpus is not UTF-8 or contains nothing to learn from.
-        FileExistsError: If the model path exists and may not be replaced.
-        MissingDependencyError: If the ``train`` extra is not installed.
     """
     config = config or models.TrainingConfig()
     storage.check_target(model_path, overwrite=overwrite)
@@ -109,18 +108,22 @@ def count_corpus(
     Only the settings that decide the vocabulary and the order of ``config`` matter
     here. See `build_model` for the others.
 
-    Raises:
-        CorpusError: If the corpus is not UTF-8 or contains nothing to learn from.
-        MissingDependencyError: If the ``train`` extra is not installed.
+    A `CorpusError` means that the corpus is not UTF-8 or contains nothing to learn from,
+    and a `MissingDependencyError` that the ``train`` extra is not installed.
+
+    Args:
+        paths: Correctly cased text, as for `train`.
+        config: Settings of the model.
+        tokenizer: Divides the lines into tokens.
+        limits: Machine resources to use.
+
+    Yields:
+        The counts, which can only be used inside the context.
     """
     workers = parallel.count_workers(limits)
-    with tempfile.TemporaryDirectory(
-        dir=limits.work_dir, prefix="casewise-"
-    ) as directory:
+    with tempfile.TemporaryDirectory(dir=limits.work_dir, prefix="casewise-") as directory:
         work_dir = Path(directory)
-        with aggregation.CountStore.open(
-            work_dir, limits.memory_limit, workers
-        ) as store:
+        with aggregation.CountStore.open(work_dir, limits.memory_limit, workers) as store:
             with parallel.create_executor(workers) as executor:
                 run_on_blocks = functools.partial(
                     parallel.run_on_blocks,
@@ -131,9 +134,7 @@ def count_corpus(
                 )
                 _LOGGER.info("Counting words")
                 summaries = run_on_blocks(
-                    functools.partial(
-                        _count_block_words, tokenizer=tokenizer, directory=work_dir
-                    )
+                    functools.partial(_count_block_words, tokenizer=tokenizer, directory=work_dir)
                 )
                 word_counts = store.merge_words(config.max_vocabulary_size)
                 words = _choose_vocabulary(word_counts, config.min_word_count)
@@ -141,48 +142,38 @@ def count_corpus(
 
                 _LOGGER.info("Counting n-grams of %d surface forms", len(words))
                 run_on_blocks(
-                    functools.partial(
-                        _count_block_ngrams,
-                        tokenizer=tokenizer,
-                        directory=work_dir,
-                        order=config.order,
-                    )
+                    functools.partial(_count_block_ngrams, tokenizer=tokenizer, directory=work_dir, order=config.order)
                 )
             _LOGGER.info("Merging n-grams")
             store.merge_ngrams(config.order)
-            yield CountedCorpus(
-                store,
-                words,
-                word_counts,
-                tokenizer.name,
-                sum(summaries, start=counting.TextSummary()),
-            )
+            yield CountedCorpus(store, words, word_counts, tokenizer.name, sum(summaries, start=counting.TextSummary()))
 
 
 def _choose_vocabulary(word_counts: Mapping[str, int], min_count: int) -> list[str]:
-    if frequent_words := {
-        word: count for word, count in word_counts.items() if count >= min_count
-    }:
+    if frequent_words := {word: count for word, count in word_counts.items() if count >= min_count}:
         return vocabulary.sort_words(frequent_words)
-    raise exceptions.CorpusError(
-        "The corpus has no words that occur often enough to learn from"
-    )
+    raise exceptions.CorpusError("The corpus has no words that occur often enough to learn from")
 
 
 def current_date() -> datetime.date:
-    """Return the day in UTC, which does not depend on the settings of the machine."""
+    """Return the day in UTC, which does not depend on the settings of the machine.
+
+    Returns:
+        The current date in UTC.
+    """
     return datetime.datetime.now(datetime.UTC).date()
 
 
-def build_model(
-    counted_corpus: CountedCorpus, config: models.TrainingConfig
-) -> storage.SavedModel:
+def build_model(counted_corpus: CountedCorpus, config: models.TrainingConfig) -> storage.SavedModel:
     """Build a model from the counts of a corpus.
 
     Args:
         counted_corpus: Counts made with the same ``min_word_count`` and
             ``max_vocabulary_size``, and at least the same order.
         config: Settings of the model.
+
+    Returns:
+        The model with its metadata, ready to be saved.
     """
     store, words = counted_corpus.store, counted_corpus.words
     word_frequencies = store.word_frequencies(len(words) + constants.FIRST_WORD_ID)
@@ -193,16 +184,12 @@ def build_model(
             constants.UNKNOWN_TITLE_ID,
             constants.UNKNOWN_UPPER_ID,
             constants.UNKNOWN_MIXED_ID,
-            *itertools.chain.from_iterable(
-                word_ids for word_ids in candidates.values() if len(word_ids) > 1
-            ),
+            *itertools.chain.from_iterable(word_ids for word_ids in candidates.values() if len(word_ids) > 1),
         ],
         dtype=np.int64,
     )
     all_ids = np.arange(len(word_frequencies))
-    candidate_ids = np.fromiter(
-        itertools.chain.from_iterable(candidates.values()), dtype=np.int64
-    )
+    candidate_ids = np.fromiter(itertools.chain.from_iterable(candidates.values()), dtype=np.int64)
     excluded_ids = np.setdiff1d(all_ids[constants.FIRST_WORD_ID :], candidate_ids)
     # The longest n-grams are only looked up when one of their words is ambiguous.
     # Shorter ones are also needed inside longer, ambiguous n-grams.
@@ -217,9 +204,7 @@ def build_model(
     ]
     if config.uses_kneser_ney:
         weights: tuple[tuple[float, ...], ...] = ()
-        ngram_tables, kneser_ney = _estimate_kneser_ney(
-            store, selections, len(word_frequencies)
-        )
+        ngram_tables, kneser_ney = _estimate_kneser_ney(store, selections, len(word_frequencies))
     else:
         weights = _estimate_weights(store, config)
         ngram_tables = tuple(store.ngram_table(selection) for selection in selections)
@@ -231,9 +216,7 @@ def build_model(
             training_date=current_date(),
             tokenizer_name=counted_corpus.tokenizer_name,
             statistics=models.TrainingStatistics(
-                **dataclasses.asdict(counted_corpus.summary),
-                vocabulary_size=len(words),
-                rare_words=len(rare_words),
+                **dataclasses.asdict(counted_corpus.summary), vocabulary_size=len(words), rare_words=len(rare_words)
             ),
             config=config,
             weights=weights,
@@ -252,21 +235,14 @@ def build_model(
     )
 
 
-def _estimate_weights(
-    store: aggregation.CountStore, config: models.TrainingConfig
-) -> tuple[tuple[float, ...], ...]:
+def _estimate_weights(store: aggregation.CountStore, config: models.TrainingConfig) -> tuple[tuple[float, ...], ...]:
     votes = [store.interpolation_votes(length) for length in range(1, config.order + 1)]
     _LOGGER.debug("Interpolation votes: %s", votes)
-    return tuple(
-        smoothing.interpolation_weights(length_votes, config.uniform_weight)
-        for length_votes in votes
-    )
+    return tuple(smoothing.interpolation_weights(length_votes, config.uniform_weight) for length_votes in votes)
 
 
 def _estimate_kneser_ney(
-    store: aggregation.CountStore,
-    selections: Sequence[aggregation.NgramSelection],
-    id_count: int,
+    store: aggregation.CountStore, selections: Sequence[aggregation.NgramSelection], id_count: int
 ) -> tuple[tuple[language_model.NgramTable, ...], storage.KneserNeyTables]:
     """Return the discounted n-grams and the tables that go with them."""
     order = selections[-1].length
@@ -277,19 +253,15 @@ def _estimate_kneser_ney(
         # Only the longest n-grams are judged by how often they occur. Shorter ones
         # step in for unseen n-grams, so what counts is how freely they combine.
         use_continuations = selection.length < order
-        counts_of_counts = store.counts_of_counts(
-            selection.length, use_continuations=use_continuations
-        )
+        counts_of_counts = store.counts_of_counts(selection.length, use_continuations=use_continuations)
         estimation = aggregation.Estimation(
-            discounts=smoothing.kneser_ney_discounts(counts_of_counts),
-            use_continuations=use_continuations,
+            discounts=smoothing.kneser_ney_discounts(counts_of_counts), use_continuations=use_continuations
         )
         _LOGGER.debug("Length %d: %s", selection.length, estimation)
         ngram_tables.append(store.ngram_table(selection, estimation))
         backoff_tables.append(store.backoff_table(selection, estimation))
     return tuple(ngram_tables), storage.KneserNeyTables(
-        continuation_frequencies=store.continuation_frequencies(id_count),
-        backoff_tables=tuple(backoff_tables),
+        continuation_frequencies=store.continuation_frequencies(id_count), backoff_tables=tuple(backoff_tables)
     )
 
 
@@ -303,12 +275,7 @@ def _count_block_words(
 
 
 def _count_block_ngrams(
-    index: int,
-    block: bytes,
-    *,
-    tokenizer: tokenization.Tokenizer,
-    directory: Path,
-    order: int,
+    index: int, block: bytes, *, tokenizer: tokenization.Tokenizer, directory: Path, order: int
 ) -> None:
     word_ids = _read_word_ids(directory / _VOCABULARY_FILE)
     counts = counting.count_ngrams(block, tokenizer, word_ids, order)

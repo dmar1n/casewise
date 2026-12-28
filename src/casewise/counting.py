@@ -28,7 +28,14 @@ class TextSummary:
     learned_words: int = 0
 
     def __add__(self, other: "TextSummary") -> "TextSummary":
-        """Return the size of both texts together."""
+        """Return the size of both texts together.
+
+        Args:
+            other: Size of the other text.
+
+        Returns:
+            A new summary with the sum of each number.
+        """
         return TextSummary(
             lines=self.lines + other.lines,
             words=self.words + other.words,
@@ -36,10 +43,12 @@ class TextSummary:
         )
 
 
-def count_words(
-    block: bytes, tokenizer: tokenization.Tokenizer
-) -> tuple[collections.Counter[str], TextSummary]:
+def count_words(block: bytes, tokenizer: tokenization.Tokenizer) -> tuple[collections.Counter[str], TextSummary]:
     """Count the informative surface forms of a block, leaving out numbers.
+
+    Args:
+        block: UTF-8 text made of whole lines.
+        tokenizer: Divides the lines into tokens.
 
     Returns:
         The counts, and the size of the whole block to compare them with.
@@ -56,19 +65,12 @@ def count_words(
             counts.update(run)
     for number in [word for word in counts if word.isnumeric()]:
         del counts[number]
-    summary = TextSummary(
-        lines=lines,
-        words=_sum_words(all_counts),
-        learned_words=_sum_words(counts),
-    )
+    summary = TextSummary(lines=lines, words=_sum_words(all_counts), learned_words=_sum_words(counts))
     return counts, summary
 
 
 def count_ngrams(
-    block: bytes,
-    tokenizer: tokenization.Tokenizer,
-    word_ids: Mapping[str, int],
-    order: int,
+    block: bytes, tokenizer: tokenization.Tokenizer, word_ids: Mapping[str, int], order: int
 ) -> list[NgramCounts]:
     """Count the n-grams of a block.
 
@@ -104,9 +106,7 @@ def _sum_words(counts: Mapping[str, int]) -> int:
 def _count_windows(ids: language_model.WordIds, length: int) -> NgramCounts:
     window_count = max(0, len(ids) - length + 1)
     columns = [ids[start : start + window_count] for start in range(length)]
-    is_complete = np.logical_and.reduce(
-        [column != constants.NO_WORD_ID for column in columns]
-    )
+    is_complete = np.logical_and.reduce([column != constants.NO_WORD_ID for column in columns])
     keys = language_model.pack_ngrams(*(column[is_complete] for column in columns))
     unique_keys, counts = np.unique(keys, return_counts=True)
     return unique_keys, counts.astype(np.int64)

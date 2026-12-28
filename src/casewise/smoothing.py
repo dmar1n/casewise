@@ -39,19 +39,13 @@ def kneser_ney_discounts(counts_of_counts: Sequence[int]) -> Discounts:
     """
     once, twice, _, _ = counts_of_counts
     if not once or not twice:
-        return Discounts(
-            one=_FALLBACK_DISCOUNT, two=_FALLBACK_DISCOUNT, more=_FALLBACK_DISCOUNT
-        )
+        return Discounts(one=_FALLBACK_DISCOUNT, two=_FALLBACK_DISCOUNT, more=_FALLBACK_DISCOUNT)
     base = once / (once + 2 * twice)
-    estimates = [
-        _estimate_discount(count, counts_of_counts, base) for count in (1, 2, 3)
-    ]
+    estimates = [_estimate_discount(count, counts_of_counts, base) for count in (1, 2, 3)]
     return Discounts(one=estimates[0], two=estimates[1], more=estimates[2])
 
 
-def _estimate_discount(
-    count: int, counts_of_counts: Sequence[int], base: float
-) -> float:
+def _estimate_discount(count: int, counts_of_counts: Sequence[int], base: float) -> float:
     current, following = counts_of_counts[count - 1 : count + 1]
     if not current:
         return _FALLBACK_DISCOUNT
@@ -60,9 +54,7 @@ def _estimate_discount(
     return discount if discount > 0 else _FALLBACK_DISCOUNT
 
 
-def interpolation_weights(
-    votes: Sequence[int], uniform_weight: float
-) -> tuple[float, ...]:
+def interpolation_weights(votes: Sequence[int], uniform_weight: float) -> tuple[float, ...]:
     """Turn deleted-interpolation votes into weights.
 
     Deleted interpolation removes each n-gram from the corpus in turn and asks which

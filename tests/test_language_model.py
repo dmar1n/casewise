@@ -9,20 +9,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from casewise import (
-    aggregation,
-    constants,
-    counting,
-    decoding,
-    language_model,
-    smoothing,
-    tokenization,
-    vocabulary,
-)
+from casewise import aggregation, constants, counting, decoding, language_model, smoothing, tokenization, vocabulary
 
-PruningTables: TypeAlias = tuple[
-    language_model.LanguageModel, language_model.LanguageModel, list[tuple[int, ...]]
-]
+PruningTables: TypeAlias = tuple[language_model.LanguageModel, language_model.LanguageModel, list[tuple[int, ...]]]
 
 TOKENIZER = tokenization.UnicodeTokenizer()
 WORD_ID = st.integers(0, constants.MAX_WORD_IDS - 1)
@@ -42,9 +31,7 @@ PRUNING_AMBIGUOUS_IDS = (9, 10)
 
 
 @given(st.lists(st.tuples(WORD_ID, WORD_ID, WORD_ID), min_size=1))
-def test_packed_ngrams_sort_like_their_words(
-    ngrams: list[tuple[int, int, int]],
-) -> None:
+def test_packed_ngrams_sort_like_their_words(ngrams: list[tuple[int, int, int]]) -> None:
     columns = np.array(ngrams, dtype=np.int64).T
 
     keys = language_model.pack_ngrams(*columns)
@@ -58,14 +45,11 @@ def _random_model(seed: int) -> language_model.LanguageModel:
     generator = np.random.default_rng(seed)
     tables = []
     for length in (2, 3):
-        ngrams = np.array(
-            list(itertools.product(range(VOCABULARY_SIZE), repeat=length))
-        )
+        ngrams = np.array(list(itertools.product(range(VOCABULARY_SIZE), repeat=length)))
         kept = ngrams[generator.random(len(ngrams)) < 0.5]
         tables.append(
             language_model.NgramTable(
-                language_model.pack_ngrams(*kept.T),
-                generator.random(len(kept)).astype(np.float32),
+                language_model.pack_ngrams(*kept.T), generator.random(len(kept)).astype(np.float32)
             )
         )
     return language_model.LanguageModel(
@@ -81,18 +65,11 @@ def _score_path(path: tuple[int, ...], model: language_model.LanguageModel) -> f
     return float(model.score(padded[:-2], padded[1:-1], padded[2:]).sum())
 
 
-CANDIDATES = st.lists(
-    st.integers(0, VOCABULARY_SIZE - 1), min_size=1, max_size=3, unique=True
-).map(tuple)
+CANDIDATES = st.lists(st.integers(0, VOCABULARY_SIZE - 1), min_size=1, max_size=3, unique=True).map(tuple)
 
 
-@given(
-    lattices=st.lists(st.lists(CANDIDATES, max_size=5), max_size=3),
-    seed=st.integers(0, 1000),
-)
-def test_decode_finds_the_same_optimum_as_brute_force(
-    lattices: list[list[tuple[int, ...]]], seed: int
-) -> None:
+@given(lattices=st.lists(st.lists(CANDIDATES, max_size=5), max_size=3), seed=st.integers(0, 1000))
+def test_decode_finds_the_same_optimum_as_brute_force(lattices: list[list[tuple[int, ...]]], seed: int) -> None:
     model = _random_model(seed)
 
     choices = decoding.decode(lattices, model)
@@ -101,21 +78,15 @@ def test_decode_finds_the_same_optimum_as_brute_force(
         if not lattice:
             assert choice == []
             continue
-        chosen = tuple(
-            candidates[index] for candidates, index in zip(lattice, choice, strict=True)
-        )
+        chosen = tuple(candidates[index] for candidates, index in zip(lattice, choice, strict=True))
         best = max(_score_path(path, model) for path in itertools.product(*lattice))
         assert _score_path(chosen, model) == pytest.approx(best)
 
 
 @pytest.mark.parametrize(("order", "expected"), VOTE_CASES)
-def test_interpolation_votes_match_a_worked_example(
-    tmp_path: Path, order: int, expected: tuple[int, ...]
-) -> None:
+def test_interpolation_votes_match_a_worked_example(tmp_path: Path, order: int, expected: tuple[int, ...]) -> None:
     word_ids = vocabulary.index_words(["a", "b", "c", "x", "y"])
-    counts = counting.count_ngrams(
-        b"x a b y a c x a b y a c", TOKENIZER, word_ids, order
-    )
+    counts = counting.count_ngrams(b"x a b y a c x a b y a c", TOKENIZER, word_ids, order)
     aggregation.write_ngram_counts(counts, tmp_path, block=0)
 
     with aggregation.CountStore.open(tmp_path, "1GB", threads=1) as store:
@@ -132,9 +103,7 @@ def test_interpolation_weights_leave_room_for_unseen_words() -> None:
 
 
 def test_interpolation_weights_without_votes_use_word_frequencies() -> None:
-    assert smoothing.interpolation_weights((0, 0), UNIFORM_WEIGHT) == pytest.approx(
-        (0.999, 0.0)
-    )
+    assert smoothing.interpolation_weights((0, 0), UNIFORM_WEIGHT) == pytest.approx((0.999, 0.0))
 
 
 DISCOUNT_CASES = [
@@ -156,14 +125,10 @@ def test_kneser_ney_discounts_match_the_published_formula(
 ) -> None:
     discounts = smoothing.kneser_ney_discounts(counts_of_counts)
 
-    assert dataclasses.astuple(discounts) == pytest.approx(
-        dataclasses.astuple(expected)
-    )
+    assert dataclasses.astuple(discounts) == pytest.approx(dataclasses.astuple(expected))
 
 
-def test_continuations_count_different_words_and_the_start_of_a_run(
-    tmp_path: Path,
-) -> None:
+def test_continuations_count_different_words_and_the_start_of_a_run(tmp_path: Path) -> None:
     # "a" follows "x", "y" and "b", and also starts the text. "b" only follows "a".
     word_ids = vocabulary.index_words(["a", "b", "x", "y"])
     counts = counting.count_ngrams(b"a b a b x a y a b", TOKENIZER, word_ids, 2)
@@ -185,20 +150,13 @@ def test_kneser_ney_probabilities_add_up_to_one(tmp_path: Path, min_count: int) 
 
     for before_previous in (constants.NO_WORD_ID, *ids.tolist()):
         for previous in ids:
-            probabilities = np.exp(
-                model.score(
-                    np.full_like(ids, before_previous), np.full_like(ids, previous), ids
-                )
-            )
+            probabilities = np.exp(model.score(np.full_like(ids, before_previous), np.full_like(ids, previous), ids))
             assert probabilities.sum() == pytest.approx(1, abs=1e-5)
 
 
 @given(data=st.data())
 def test_kneser_ney_result_is_the_same_without_unambiguous_trigrams(
-    kneser_ney_tables: tuple[
-        language_model.KneserNeyModel, language_model.KneserNeyModel
-    ],
-    data: st.DataObject,
+    kneser_ney_tables: tuple[language_model.KneserNeyModel, language_model.KneserNeyModel], data: st.DataObject
 ) -> None:
     full, pruned = kneser_ney_tables
     lattice = data.draw(st.lists(st.sampled_from(PRUNING_CANDIDATES), max_size=8))
@@ -208,11 +166,7 @@ def test_kneser_ney_result_is_the_same_without_unambiguous_trigrams(
 
 @given(data=st.data())
 def test_dropping_unambiguous_trigrams_never_changes_the_result(
-    pruning_tables: tuple[
-        language_model.LanguageModel,
-        language_model.LanguageModel,
-        list[tuple[int, ...]],
-    ],
+    pruning_tables: tuple[language_model.LanguageModel, language_model.LanguageModel, list[tuple[int, ...]]],
     data: st.DataObject,
 ) -> None:
     full, pruned, candidates = pruning_tables
@@ -221,34 +175,22 @@ def test_dropping_unambiguous_trigrams_never_changes_the_result(
     assert decoding.decode([lattice], pruned) == decoding.decode([lattice], full)
 
 
-def _select(
-    length: int, required_ids: npt.NDArray[np.int64], min_count: int = 1
-) -> aggregation.NgramSelection:
+def _select(length: int, required_ids: npt.NDArray[np.int64], min_count: int = 1) -> aggregation.NgramSelection:
     return aggregation.NgramSelection(
-        length=length,
-        min_count=min_count,
-        required_ids=required_ids,
-        excluded_ids=np.array([], dtype=np.int64),
+        length=length, min_count=min_count, required_ids=required_ids, excluded_ids=np.array([], dtype=np.int64)
     )
 
 
 @pytest.fixture(scope="module")
-def pruning_tables(
-    tmp_path_factory: pytest.TempPathFactory,
-) -> PruningTables:
+def pruning_tables(tmp_path_factory: pytest.TempPathFactory) -> PruningTables:
     """Return a full model, a pruned one, and the candidates of each word."""
     directory = tmp_path_factory.mktemp("pruning")
-    counts = counting.count_ngrams(
-        PRUNING_TEXT, TOKENIZER, vocabulary.index_words(PRUNING_WORDS), 3
-    )
+    counts = counting.count_ngrams(PRUNING_TEXT, TOKENIZER, vocabulary.index_words(PRUNING_WORDS), 3)
     aggregation.write_ngram_counts(counts, directory, block=0)
     with aggregation.CountStore.open(directory, "1GB", threads=1) as store:
         store.merge_ngrams(3)
         frequencies = store.word_frequencies(PRUNING_ID_COUNT)
-        weights = tuple(
-            smoothing.interpolation_weights((1,) * length, UNIFORM_WEIGHT)
-            for length in (1, 2, 3)
-        )
+        weights = tuple(smoothing.interpolation_weights((1,) * length, UNIFORM_WEIGHT) for length in (1, 2, 3))
         everything = np.arange(PRUNING_ID_COUNT)
         bigrams = store.ngram_table(_select(2, everything))
         full, pruned = (
@@ -256,10 +198,7 @@ def pruning_tables(
                 weights=weights,
                 uniform_weight=UNIFORM_WEIGHT,
                 word_frequencies=frequencies,
-                ngram_tables=(
-                    bigrams,
-                    store.ngram_table(_select(3, required_ids)),
-                ),
+                ngram_tables=(bigrams, store.ngram_table(_select(3, required_ids))),
             )
             for required_ids in (everything, np.array(PRUNING_AMBIGUOUS_IDS))
         )
@@ -273,9 +212,7 @@ def kneser_ney_tables(
 ) -> tuple[language_model.KneserNeyModel, language_model.KneserNeyModel]:
     """Return a full model and a pruned one."""
     full, pruned = (
-        _kneser_ney_model(
-            tmp_path_factory.mktemp("kneser-ney"), min_count=1, everything=everything
-        )
+        _kneser_ney_model(tmp_path_factory.mktemp("kneser-ney"), min_count=1, everything=everything)
         for everything in (True, False)
     )
     assert len(pruned.ngram_tables[1].keys) < len(full.ngram_tables[1].keys)
@@ -283,27 +220,19 @@ def kneser_ney_tables(
     return full, pruned
 
 
-def _kneser_ney_model(
-    directory: Path, min_count: int, *, everything: bool
-) -> language_model.KneserNeyModel:
+def _kneser_ney_model(directory: Path, min_count: int, *, everything: bool) -> language_model.KneserNeyModel:
     """Return a model with all trigrams, or only those with an ambiguous word."""
-    counts = counting.count_ngrams(
-        PRUNING_TEXT, TOKENIZER, vocabulary.index_words(PRUNING_WORDS), 3
-    )
+    counts = counting.count_ngrams(PRUNING_TEXT, TOKENIZER, vocabulary.index_words(PRUNING_WORDS), 3)
     aggregation.write_ngram_counts(counts, directory, block=0)
     all_ids = np.arange(PRUNING_ID_COUNT)
     trigram_ids = all_ids if everything else np.array(PRUNING_AMBIGUOUS_IDS)
     with aggregation.CountStore.open(directory, "1GB", threads=1) as store:
         store.merge_ngrams(3)
         store.count_continuations(3)
-        selections = (
-            _select(2, all_ids, min_count),
-            _select(3, trigram_ids, min_count),
-        )
+        selections = (_select(2, all_ids, min_count), _select(3, trigram_ids, min_count))
         estimations = [
             aggregation.Estimation(
-                discounts=smoothing.Discounts(one=0.6, two=1.1, more=1.4),
-                use_continuations=selection.length < 3,
+                discounts=smoothing.Discounts(one=0.6, two=1.1, more=1.4), use_continuations=selection.length < 3
             )
             for selection in selections
         ]
