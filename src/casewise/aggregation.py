@@ -217,9 +217,7 @@ _MERGE_SENTENCES: Final = """
 """
 
 
-def write_sentence_counts(
-    counts: Mapping[str, int], keys: Sequence[int], directory: Path, block: int
-) -> None:
+def write_sentence_counts(counts: Mapping[str, int], keys: Sequence[int], directory: Path, block: int) -> None:
     """Save the sentences of one block for `SentenceStore.merge_sentences`.
 
     Args:
@@ -241,7 +239,15 @@ def write_sentence_counts(
 
 
 def write_word_counts(counts: Mapping[str, int], directory: Path, block: int) -> None:
-    """Save the word counts of one block for `CountStore.merge_words`."""
+    """Save the word counts of one block for `CountStore.merge_words`.
+
+    Args:
+        counts: Word counts from the block.
+        directory: Directory to write the shard in.
+        block: Index of the block.
+    """
+    if not counts:
+        return  # DuckDB cannot tell the column types of an empty shard.
     words = np.array(list(counts), dtype=object)
     _write_shard(
         {"word": words, "n": np.fromiter(counts.values(), np.int64, len(counts))},
@@ -249,15 +255,16 @@ def write_word_counts(counts: Mapping[str, int], directory: Path, block: int) ->
     )
 
 
-def write_ngram_counts(
-    counts: Sequence[counting.NgramCounts], directory: Path, block: int
-) -> None:
-    """Save the n-gram counts of one block for `CountStore.merge_ngrams`."""
+def write_ngram_counts(counts: Sequence[counting.NgramCounts], directory: Path, block: int) -> None:
+    """Save the n-gram counts of one block for `CountStore.merge_ngrams`.
+
+    Args:
+        counts: Counts for each n-gram length.
+        directory: Directory to write the shards in.
+        block: Index of the block.
+    """
     for length, (keys, key_counts) in enumerate(counts, start=1):
-        _write_shard(
-            {"key": keys, "n": key_counts},
-            directory / f"ngrams{length}-{block:08}.parquet",
-        )
+        _write_shard({"key": keys, "n": key_counts}, directory / f"ngrams{length}-{block:08}.parquet")
 
 
 class SentenceStore:
@@ -266,10 +273,13 @@ class SentenceStore:
     Call `merge_sentences` first, then `read_shuffled`.
     """
 
-    def __init__(
-        self, connection: "duckdb.DuckDBPyConnection", directory: Path
-    ) -> None:
-        """Use an open connection and the directory that holds the shards."""
+    def __init__(self, connection: "duckdb.DuckDBPyConnection", directory: Path) -> None:
+        """Use an open connection and the directory that holds the shards.
+
+        Args:
+            connection: Open DuckDB connection.
+            directory: Directory containing the shards.
+        """
         self._connection = connection
         self._directory = directory
 
@@ -278,7 +288,15 @@ class SentenceStore:
     def open(cls, directory: Path, memory_limit: str, threads: int) -> Iterator[Self]:
         """Open a store and close it on leaving the context.
 
-        The arguments and errors are those of `CountStore.open`.
+        Args:
+            directory: Existing directory for the shards, database and spilled data.
+            memory_limit: Memory DuckDB may use before spilling, such as ``"12GB"``.
+            threads: Number of DuckDB threads.
+
+        Yields:
+            The open sentence store.
+
+        DuckDB must be installed to open a store.
         """
         with _open_database(directory, memory_limit, threads) as connection:
             yield cls(connection, directory)
@@ -289,26 +307,24 @@ class SentenceStore:
         Returns:
             The number of distinct sentences.
         """
-        self._connection.execute(
-            "CREATE TABLE sentences (key UBIGINT, sentence VARCHAR)"
-        )
+        self._connection.execute("CREATE TABLE sentences (key UBIGINT, sentence VARCHAR)")
         shards = list(self._directory.glob(_SENTENCE_SHARDS))
         # A text without usable sentences has no shards, which DuckDB would report as
         # an error.
         if not shards:
             return 0
-        self._connection.execute(
-            _MERGE_SENTENCES, {"shards": str(self._directory / _SENTENCE_SHARDS)}
-        )
+        self._connection.execute(_MERGE_SENTENCES, {"shards": str(self._directory / _SENTENCE_SHARDS)})
         for shard in shards:
             shard.unlink()
-        [(sentences,)] = self._connection.execute(
-            "SELECT count(*) FROM sentences"
-        ).fetchall()
+        [(sentences,)] = self._connection.execute("SELECT count(*) FROM sentences").fetchall()
         return int(sentences)
 
     def read_shuffled(self) -> Iterator[str]:
-        """Yield the sentences in the order of their keys, without loading them all."""
+        """Yield the sentences in the order of their keys, without loading them all.
+
+        Yields:
+            Sentences ordered by their keys.
+        """
         result = self._connection.execute("SELECT sentence FROM sentences ORDER BY key")
         while rows := result.fetchmany(_ROWS_PER_FETCH):
             for (sentence,) in rows:
@@ -325,9 +341,7 @@ class Estimation:
             its occurrences. `CountStore.count_continuations` must have run.
     """
 
-    discounts: smoothing.Discounts = dataclasses.field(
-        default_factory=smoothing.Discounts
-    )
+    discounts: smoothing.Discounts = dataclasses.field(default_factory=smoothing.Discounts)
     use_continuations: bool = False
 
 
@@ -357,10 +371,13 @@ class CountStore:
     Call `merge_words` first, then `merge_ngrams`, then the remaining methods.
     """
 
-    def __init__(
-        self, connection: "duckdb.DuckDBPyConnection", directory: Path
-    ) -> None:
-        """Use an open connection and the directory that holds the shards."""
+    def __init__(self, connection: "duckdb.DuckDBPyConnection", directory: Path) -> None:
+        """Use an open connection and the directory that holds the shards.
+
+        Args:
+            connection: Open DuckDB connection.
+            directory: Directory containing the shards.
+        """
         self._connection = connection
         self._directory = directory
         self._votes: dict[int, tuple[int, ...]] = {}
@@ -376,44 +393,54 @@ class CountStore:
             memory_limit: Memory DuckDB may use before spilling, such as ``"12GB"``.
             threads: Number of DuckDB threads.
 
-        Raises:
-            MissingDependencyError: If DuckDB is not installed.
+        Yields:
+            The open count store.
+
+        DuckDB must be installed to open a store.
         """
         with _open_database(directory, memory_limit, threads) as connection:
             yield cls(connection, directory)
 
     def merge_words(self, max_words: int) -> dict[str, int]:
-        """Return the counts of the most frequent words, at most ``max_words``."""
+        """Return the counts of the most frequent words, at most ``max_words``.
+
+        Args:
+            max_words: Maximum number of words to keep.
+
+        Returns:
+            Counts of the most frequent words.
+        """
         # An empty corpus has no shards, which DuckDB would report as an error.
         if not any(self._directory.glob(_WORD_SHARDS)):
             return {}
         columns = self._connection.execute(
-            _MERGE_WORDS,
-            {
-                "shards": str(self._directory / _WORD_SHARDS),
-                "max_words": max_words,
-            },
+            _MERGE_WORDS, {"shards": str(self._directory / _WORD_SHARDS), "max_words": max_words}
         ).fetchnumpy()
         return dict(zip(columns["word"].tolist(), columns["n"].tolist(), strict=True))
 
     def merge_ngrams(self, order: int) -> None:
-        """Merge the n-gram shards, count each context and delete the shards."""
+        """Merge the n-gram shards, count each context and delete the shards.
+
+        Args:
+            order: Highest n-gram length to merge.
+        """
         self._connection.execute(_CREATE_TABLES)
         for length in range(1, order + 1):
             pattern = f"ngrams{length}-*.parquet"
-            self._connection.execute(
-                _MERGE_NGRAMS,
-                {"length": length, "shards": str(self._directory / pattern)},
-            )
+            self._connection.execute(_MERGE_NGRAMS, {"length": length, "shards": str(self._directory / pattern)})
             for shard in self._directory.glob(pattern):
                 shard.unlink()
-            self._connection.execute(
-                _COUNT_CONTEXTS,
-                {"length": length, "id_range": constants.MAX_WORD_IDS},
-            )
+            self._connection.execute(_COUNT_CONTEXTS, {"length": length, "id_range": constants.MAX_WORD_IDS})
 
     def word_frequencies(self, size: int) -> language_model.Frequencies:
-        """Return the relative frequency by word ID, for IDs below ``size``."""
+        """Return the relative frequency by word ID, for IDs below ``size``.
+
+        Args:
+            size: Number of word IDs in the vocabulary.
+
+        Returns:
+            Relative frequencies indexed by word ID.
+        """
         return self._unigram_frequencies(size, _RELATIVE_FREQUENCY)
 
     def continuation_frequencies(self, size: int) -> language_model.Frequencies:
@@ -421,6 +448,12 @@ class CountStore:
 
         The array is indexed by word ID, for IDs below ``size``. Call
         `count_continuations` first.
+
+        Args:
+            size: Number of word IDs in the vocabulary.
+
+        Returns:
+            Continuation frequencies indexed by word ID.
         """
         return self._unigram_frequencies(size, Estimation(use_continuations=True))
 
@@ -428,34 +461,37 @@ class CountStore:
         """Count the different words found before each n-gram shorter than ``order``.
 
         Counts that exist already are reused.
+
+        Args:
+            order: Highest n-gram length whose preceding-word counts are needed.
         """
         for length in set(range(1, order)) - self._counted_continuations:
             self._connection.execute(
-                _COUNT_CONTINUATIONS,
-                {"length": length, "divisor": constants.MAX_WORD_IDS**length},
+                _COUNT_CONTINUATIONS, {"length": length, "divisor": constants.MAX_WORD_IDS**length}
             )
             self._connection.execute(
-                _COUNT_CONTINUATION_CONTEXTS,
-                {"length": length, "id_range": constants.MAX_WORD_IDS},
+                _COUNT_CONTINUATION_CONTEXTS, {"length": length, "id_range": constants.MAX_WORD_IDS}
             )
             self._counted_continuations.add(length)
 
-    def counts_of_counts(
-        self, length: int, *, use_continuations: bool
-    ) -> tuple[int, ...]:
-        """Return how many n-grams have a count of 1, 2, 3 and 4."""
+    def counts_of_counts(self, length: int, *, use_continuations: bool) -> tuple[int, ...]:
+        """Return how many n-grams have a count of 1, 2, 3 and 4.
+
+        Args:
+            length: N-gram length to inspect.
+            use_continuations: Whether to use continuation counts.
+
+        Returns:
+            Counts for n-gram counts one through four.
+        """
         [counts] = self._connection.execute(
-            _COUNTS_OF_COUNTS,
-            {"length": length, "use_continuations": use_continuations},
+            _COUNTS_OF_COUNTS, {"length": length, "use_continuations": use_continuations}
         ).fetchall()
         return tuple(counts)
 
-    def _unigram_frequencies(
-        self, size: int, estimation: Estimation
-    ) -> language_model.Frequencies:
+    def _unigram_frequencies(self, size: int, estimation: Estimation) -> language_model.Frequencies:
         columns = self._connection.execute(
-            "SELECT key, n FROM counts_of(1, $use_continuations)",
-            {"use_continuations": estimation.use_continuations},
+            "SELECT key, n FROM counts_of(1, $use_continuations)", {"use_continuations": estimation.use_continuations}
         ).fetchnumpy()
         frequencies = np.zeros(size, dtype=np.float64)
         frequencies[columns["key"].astype(np.int64)] = columns["n"]
@@ -466,6 +502,12 @@ class CountStore:
         """Collect votes over all n-grams of one length, for `smoothing`.
 
         Ties go to the shorter n-gram, which is more likely to occur in new text.
+
+        Args:
+            order: N-gram length to collect votes for.
+
+        Returns:
+            Vote counts for each candidate n-gram length.
         """
         if order == 1:
             return (1,)
@@ -473,45 +515,50 @@ class CountStore:
             return self._votes[order]
         # fetchall() completes the query, which frees the connection for the next one.
         [votes] = self._connection.execute(
-            _BIGRAM_VOTES if order == 2 else _TRIGRAM_VOTES,
-            {"id_range": constants.MAX_WORD_IDS},
+            _BIGRAM_VOTES if order == 2 else _TRIGRAM_VOTES, {"id_range": constants.MAX_WORD_IDS}
         ).fetchall()
         self._votes[order] = tuple(votes)
         return self._votes[order]
 
     def ngram_table(
-        self,
-        selection: NgramSelection,
-        estimation: Estimation = _RELATIVE_FREQUENCY,
+        self, selection: NgramSelection, estimation: Estimation = _RELATIVE_FREQUENCY
     ) -> language_model.NgramTable:
-        """Return the selected n-grams with their frequencies."""
+        """Return the selected n-grams with their frequencies.
+
+        Args:
+            selection: Which n-grams to keep.
+            estimation: How to calculate their frequencies.
+
+        Returns:
+            Selected n-gram keys and frequencies.
+        """
         columns = self._select(_SELECT_NGRAMS, selection, estimation)
         return language_model.NgramTable(
-            np.asarray(columns["key"], dtype=np.uint64),
-            np.asarray(columns["frequency"], dtype=np.float32),
+            np.asarray(columns["key"], dtype=np.uint64), np.asarray(columns["frequency"], dtype=np.float32)
         )
 
-    def backoff_table(
-        self, selection: NgramSelection, estimation: Estimation
-    ) -> language_model.NgramTable:
+    def backoff_table(self, selection: NgramSelection, estimation: Estimation) -> language_model.NgramTable:
         """Return the weight of shorter n-grams for each context.
 
         The arguments must be those given to `ngram_table`. The keys of the result are
         contexts, which are one word shorter than the n-grams.
+
+        Args:
+            selection: Which n-grams to keep.
+            estimation: How to calculate their frequencies.
+
+        Returns:
+            Context keys and their backoff weights.
         """
         columns = self._select(_SELECT_BACKOFF_WEIGHTS, selection, estimation)
         return language_model.NgramTable(
-            np.asarray(columns["key"], dtype=np.uint64),
-            np.asarray(columns["weight"], dtype=np.float32),
+            np.asarray(columns["key"], dtype=np.uint64), np.asarray(columns["weight"], dtype=np.float32)
         )
 
     def _select(
         self, query: str, selection: NgramSelection, estimation: Estimation
     ) -> Mapping[str, npt.NDArray[np.generic]]:
-        with (
-            self._registered("required", selection.required_ids),
-            self._registered("excluded", selection.excluded_ids),
-        ):
+        with self._registered("required", selection.required_ids), self._registered("excluded", selection.excluded_ids):
             return self._connection.execute(
                 query,
                 {
@@ -532,9 +579,7 @@ class CountStore:
             self._connection.unregister(name)
 
 
-def _open_database(
-    directory: Path, memory_limit: str, threads: int
-) -> "duckdb.DuckDBPyConnection":
+def _open_database(directory: Path, memory_limit: str, threads: int) -> "duckdb.DuckDBPyConnection":
     """Open a temporary database that spills to its directory."""
     settings: _DuckDBSettings = {
         "memory_limit": memory_limit,
@@ -545,9 +590,7 @@ def _open_database(
     return _connect(directory / "merged.duckdb", settings)
 
 
-def _connect(
-    database: Path | str, settings: _DuckDBSettings
-) -> "duckdb.DuckDBPyConnection":
+def _connect(database: Path | str, settings: _DuckDBSettings) -> "duckdb.DuckDBPyConnection":
     """Connect to DuckDB, importing it only now.
 
     Only preparing and training need DuckDB, so using a model must work without it.

@@ -4,11 +4,11 @@ A model for real use takes five steps:
 
 1. [Prepare the text](#prepare-the-text)
 2. [Train a model](#train-a-model)
-3. [Find the best settings](#find-the-best-settings), which is optional
+3. [Find the best settings](#find-the-best-settings) (optional)
 4. [Measure the quality](#measure-the-quality)
 5. [Restore text](#restore-text)
 
-[scripts/run_pipeline.py](https://github.com/dmar1n/casewise/blob/main/scripts/run_pipeline.py) runs all of them from Python.
+Tip: [scripts/run_pipeline.py](https://github.com/dmar1n/casewise/blob/main/scripts/run_pipeline.py) runs all of them from Python.
 
 ## Prepare the text
 
@@ -73,7 +73,7 @@ The defaults are a good start. These options are worth knowing:
 
 A model is a directory. To share it, copy the whole directory. Loading a model never runs code from it.
 
-The file `metadata.json` in this directory tells where a model comes from: the version of casewise, the training date in UTC and the settings. Under `statistics`, it also shows how much text the model has seen:
+The file `metadata.json` in the output directory includes settings and information about the model. Under `statistics`, it also shows how much text the model has seen:
 
 | Entry | Meaning |
 | --- | --- |
@@ -84,12 +84,12 @@ The file `metadata.json` in this directory tells where a model comes from: the v
 | `rare_words` | Forms of words of which the model only remembers the casing |
 
 ```{warning}
-A model contains words and short phrases from its corpus, including words that occur only once. Some of them are stored as readable text. Do not publish a model that was trained on confidential text.
+A model contains words and short phrases from its corpus, including words that occur only once. Some of them are stored as readable text. Do not publish a model that was trained on confidential text or has personal data.
 ```
 
 ### Large corpora
 
-Training works on text that does not fit in memory, by using temporary files. Put them on a fast disk with enough space, and use fewer processes if memory runs out:
+Training works on text that does not fit in memory by using temporary files. Put them on a fast disk with enough space, and use fewer processes if memory runs out:
 
 ```console
 $ casewise train corpus.txt.gz --model english.model --work-dir /fast-disk/tmp --workers 4 --memory-limit 6GB
@@ -99,7 +99,7 @@ $ casewise train corpus.txt.gz --model english.model --work-dir /fast-disk/tmp -
 
 ## Find the best settings
 
-The best settings depend on your text. `optimise` tries 156 combinations and shows the most accurate models for their size:
+The best settings depend on your text. `optimise` tries different combinations and shows the most accurate models for their size:
 
 ```console
 $ casewise optimise data/train.txt.gz --validation data/validation.txt.gz --output results
@@ -107,8 +107,8 @@ $ casewise optimise data/train.txt.gz --validation data/validation.txt.gz --outp
 
 A star in the table means that the difference from the most accurate model could be chance:
 
-- If the last row, `now`, has a star, your current settings are as accurate as any others that were tried. Keep them, unless you want a smaller model. A lead that small often turns around on other text.
-- For a smaller model, go down the table and stop before the first one without a star. Up to there, smaller models cost no accuracy that could be measured.
+- If the last row, `now`, has a star, your current settings are as accurate as any others that were tried. Keep them, unless you want a smaller model.
+- For a smaller model, go down the table and stop before the first one without a star.
 
 Then train the model you chose with its settings file:
 
@@ -116,7 +116,7 @@ Then train the model you chose with its settings file:
 $ casewise --config results/2.json train data/train.txt.gz --model final.model
 ```
 
-`results/all.csv` lists all models that were tried. To try other values, change the section `optimisation` in your [settings](settings.md). In Python, use {py:obj}`casewise.optimise`.
+`results/all.csv` lists all models that were tried. To try other values, change the search space under the section `optimisation` in your [settings](settings.md). In Python, use {py:obj}`casewise.optimise`.
 
 ## Measure the quality
 
@@ -199,6 +199,60 @@ the EU needs new cars
 >>> model.is_known("McKinsey")
 False
 ```
+
+## Retrain on new data
+
+When you have new text, you can train on it with the settings that an earlier [search](#find-the-best-settings) found, without searching again. Training always starts from the beginning: a model cannot be extended.
+
+1. Prepare the old and the new raw text together. This removes sentences that occur in both and keeps the new test sentences out of the training text:
+
+   ```console
+   $ casewise prepare raw.txt new.txt --output new-data
+   ```
+
+2. Train with the settings file you chose from the earlier results, here `results/2.json`:
+
+   ```console
+   $ casewise --config results/2.json train new-data/train.txt.gz --model new.model
+   ```
+
+3. Compare the old and the new model on the same test text:
+
+   ```console
+   $ casewise evaluate new-data/test.txt.gz --model final.model
+   $ casewise evaluate new-data/test.txt.gz --model new.model
+   ```
+
+In Python, load the settings file and pass on its values:
+
+```python
+from pathlib import Path
+
+import casewise
+
+if __name__ == "__main__":
+    settings = casewise.load_settings(Path("results/2.json"))
+    casewise.train(
+        [Path("new-data/train.txt.gz")],
+        Path("new.model"),
+        settings.training,
+        limits=settings.resources,
+    )
+```
+
+Some things to know about the settings file:
+
+- **It replaces `config/config.json`**, which is not read when you use `--config`. To use the settings for every training, copy the section `training` from `results/2.json` to `config/config.json`.
+- **It also contains the `resources` of the search.** On another computer, you may have to change them, for example with `--workers` and `--memory-limit`.
+- **If you no longer have it**, open `metadata.json` in the directory of the old model. Copy the values under `config` to the section `training` of a settings file.
+
+Search again if the new text is of another kind or much larger than the old one, because the best settings may then be different. First copy the section `training` to `config/config.json` as described above, so that the search also uses your own `optimisation` and compares everything with the old settings:
+
+```console
+$ casewise optimise new-data/train.txt.gz --validation new-data/validation.txt.gz --output new-results
+```
+
+The old settings are then in the row `now`. If it has a star, you can keep them.
 
 ## Use your own tokenizer
 

@@ -12,14 +12,12 @@ Add `--help` or `-h` to any command to see its options.
 | 1 | Something went wrong while the command ran, or you stopped it with {kbd}`Ctrl+C` |
 | 2 | The command was not understood: an option is unknown, missing or out of range, or an input file does not exist |
 
-Error messages go to standard error, so they never mix with the restored text.
-
 These options go before the command:
 
 | Option | Meaning |
 |---|---|
 | `--config FILE` | Settings file. The default is `config/config.json`, if it exists. See [Settings](settings.md) |
-| `--logging-config FILE` | Logging configuration. The default is `config/logging.json`, if it exists |
+| `--logging-config FILE` | Logging configuration. Without this option, no such file is read. Only use files you trust. See [Messages and logging](settings.md#messages-and-logging) |
 | `--version` | Show the installed version and stop. No command is needed |
 
 ## casewise prepare

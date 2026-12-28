@@ -78,6 +78,12 @@ repos:
         entry: uv run --frozen ruff format
         language: system
         types_or: [python, pyi]
+      - id: pydoclint
+        name: pydoclint
+        entry: uv run --frozen pydoclint
+        language: system
+        types: [python]
+        exclude: ^tests/
       - id: bandit
         name: bandit
         entry: uv run --frozen bandit -q -c pyproject.toml

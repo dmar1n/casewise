@@ -48,7 +48,7 @@ from pathlib import Path
 
 import casewise
 
-if __name__ == "__main__":  # Training starts several processes.
+if __name__ == "__main__":
     casewise.prepare([Path("raw.txt")], Path("data"))
     casewise.train([Path("data/train.txt.gz")], Path("english.model"))
 
@@ -70,7 +70,7 @@ Share of words with the right casing, on public sentences from [Tatoeba](https:/
 | French | 98.10% | 99.58% | **99.70%** | 28% fewer |
 | Portuguese | 96.39% | 99.13% | **99.41%** | 32% fewer |
 
-- **Accuracy:** casewise made fewer errors than sacremoses in 17 of 19 languages, both with default settings and with those that `casewise optimise` chose on separate text. The table shows the latter. In the other two, Bulgarian and Polish, chance could explain the difference.
+- **Accuracy:** casewise made fewer errors than sacremoses in most languages, both with default settings and with those that `casewise optimise` chose on separate text. The table shows the latter.
 - **Speed:** casewise learned 1.7 million English sentences in 16 seconds on 12 processor threads and restores 121,000 words per second on one core. sacremoses needed 30 seconds and restores 76,000.
 - **Size:** because it stores context, the English model takes 31 to 42 MB instead of 1.4 MB.
 - **Large texts:** training on 10 GB of text took 27 minutes and 13.5 GB of memory.
@@ -85,7 +85,7 @@ Tatoeba sentences are short and simple, so expect lower accuracy for news or web
 
 ## Contribute
 
-See [CONTRIBUTING.md](https://github.com/dmar1n/casewise/blob/main/CONTRIBUTING.md) for how to set up, test and release the project, and [CHANGELOG.md](https://github.com/dmar1n/casewise/blob/main/CHANGELOG.md) for what has changed. Please report security problems [privately](https://github.com/dmar1n/casewise/security/policy).
+See [CONTRIBUTING.md](https://github.com/dmar1n/casewise/blob/main/CONTRIBUTING.md) for how to set up and test the project, and [CHANGELOG.md](https://github.com/dmar1n/casewise/blob/main/CHANGELOG.md) for what has changed. Report security problems [privately](https://github.com/dmar1n/casewise/security/policy).
 
 ## License
 

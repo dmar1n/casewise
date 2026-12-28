@@ -12,20 +12,10 @@ from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Final
 
-from casewise import (
-    aggregation,
-    casing,
-    constants,
-    corpus,
-    exceptions,
-    models,
-    parallel,
-    storage,
-)
+from casewise import aggregation, casing, constants, corpus, exceptions, models, parallel, storage
 
 _LOGGER: Final = logging.getLogger("casewise")
 _HASH_BYTES: Final = 8
-# Higher levels take much longer and hardly make the files smaller.
 _COMPRESSION_LEVEL: Final = 6
 
 
@@ -56,7 +46,14 @@ class PreparationReport:
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class _BlockSummary:
-    """Line counts of one block, or of several added together."""
+    """Line counts of one block, or of several added together.
+
+    Attributes:
+        lines: Number of lines read.
+        empty: Lines containing only white space or nothing.
+        without_letters: Lines containing no letter.
+        upper_case: Lines written entirely in upper case.
+    """
 
     lines: int = 0
     empty: int = 0
@@ -93,6 +90,9 @@ def prepare(
     The sentences are shuffled. The order depends only on the sentences themselves, so
     the same text always gives the same files.
 
+    Invalid or unsupported corpus input raises `exceptions.CorpusError`. This operation
+    requires the ``train`` extra.
+
     Args:
         raw_paths: UTF-8 text with one sentence per line, as plain or ``.gz``
             files.
@@ -106,9 +106,7 @@ def prepare(
         The number of lines dropped for each reason and written to each file.
 
     Raises:
-        CorpusError: If the text is not UTF-8 or has too few usable sentences.
         FileExistsError: If the output path exists.
-        MissingDependencyError: If the ``train`` extra is not installed.
     """
     paths = list(raw_paths)
     config = config or models.PreparationConfig()
@@ -117,13 +115,9 @@ def prepare(
         raise FileExistsError(f"{output_path} already exists")
 
     workers = parallel.count_workers(limits)
-    with tempfile.TemporaryDirectory(
-        dir=limits.work_dir, prefix="casewise-"
-    ) as directory:
+    with tempfile.TemporaryDirectory(dir=limits.work_dir, prefix="casewise-") as directory:
         work_dir = Path(directory)
-        with aggregation.SentenceStore.open(
-            work_dir, limits.memory_limit, workers
-        ) as store:
+        with aggregation.SentenceStore.open(work_dir, limits.memory_limit, workers) as store:
             _LOGGER.info("Reading sentences")
             with parallel.create_executor(workers) as executor:
                 summaries = parallel.run_on_blocks(
@@ -163,18 +157,13 @@ def _clean_block(index: int, block: bytes, *, directory: Path) -> _BlockSummary:
             empty += 1
         elif not any(map(str.isalpha, sentence)):
             without_letters += 1
-        elif sentence.isupper():
+        elif corpus.is_upper_line(sentence):
             upper_case += 1
         else:
             counts[sentence] += 1
     keys = [_hash_sentence(sentence) for sentence in counts]
     aggregation.write_sentence_counts(counts, keys, directory, index)
-    return _BlockSummary(
-        lines=len(lines),
-        empty=empty,
-        without_letters=without_letters,
-        upper_case=upper_case,
-    )
+    return _BlockSummary(lines=len(lines), empty=empty, without_letters=without_letters, upper_case=upper_case)
 
 
 def _hash_sentence(sentence: str) -> int:
@@ -197,14 +186,8 @@ def _divide(sentences: int, config: models.PreparationConfig) -> dict[str, int]:
     validation = _share_of(sentences, config.validation_share)
     training = sentences - test - validation
     if training < 1:
-        raise exceptions.CorpusError(
-            f"The text has too few usable sentences to divide: {sentences}"
-        )
-    return {
-        constants.TEST_FILE: test,
-        constants.VALIDATION_FILE: validation,
-        constants.TRAINING_FILE: training,
-    }
+        raise exceptions.CorpusError(f"The text has too few usable sentences to divide: {sentences}")
+    return {constants.TEST_FILE: test, constants.VALIDATION_FILE: validation, constants.TRAINING_FILE: training}
 
 
 def _share_of(sentences: int, share: float) -> int:
@@ -212,18 +195,11 @@ def _share_of(sentences: int, share: float) -> int:
     return max(1, round(sentences * share)) if share else 0
 
 
-def _write_files(
-    sentences: Iterator[str], sizes: Mapping[str, int], output_path: Path
-) -> None:
+def _write_files(sentences: Iterator[str], sizes: Mapping[str, int], output_path: Path) -> None:
     """Write all files, so that the output directory is either complete or missing."""
     with storage.create_directory(output_path) as new_path:
         for name, size in sizes.items():
             if size:
                 # Without a timestamp, the same text always gives the same files.
-                with gzip.GzipFile(
-                    new_path / name, "wb", _COMPRESSION_LEVEL, mtime=0
-                ) as file:
-                    file.writelines(
-                        f"{sentence}\n".encode()
-                        for sentence in itertools.islice(sentences, size)
-                    )
+                with gzip.GzipFile(new_path / name, "wb", _COMPRESSION_LEVEL, mtime=0) as file:
+                    file.writelines(f"{sentence}\n".encode() for sentence in itertools.islice(sentences, size))

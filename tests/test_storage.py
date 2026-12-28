@@ -86,10 +86,7 @@ def test_files_that_do_not_belong_together_are_rejected(
 
 
 def test_a_failed_replacement_restores_the_old_model(
-    tmp_path: Path,
-    trained_path: Path,
-    model_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, trained_path: Path, model_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     old_model = storage.load(trained_path)
     new_model = dataclasses.replace(old_model, rare_words=["Barcelona"])
@@ -107,3 +104,29 @@ def test_a_failed_replacement_restores_the_old_model(
 
     assert storage.load(model_path).rare_words == old_model.rare_words
     assert list(tmp_path.iterdir()) == [model_path]
+
+
+LATE_ARRIVALS = [(False, "already exists"), (True, "is not a model")]
+
+
+@pytest.mark.parametrize(("overwrite", "message"), LATE_ARRIVALS)
+def test_what_appears_while_a_model_is_written_is_kept(
+    tmp_path: Path, trained_path: Path, monkeypatch: pytest.MonkeyPatch, overwrite: bool, message: str
+) -> None:
+    """Writing a large model leaves enough time for another job to use the path."""
+    new_model = storage.load(trained_path)
+    target = tmp_path / "results"
+    write_files = storage._write_files
+
+    def write_while_another_job_saves(model: storage.SavedModel, path: Path) -> None:
+        write_files(model, path)
+        target.mkdir()
+        (target / "notes.txt").write_text("the only copy")
+
+    monkeypatch.setattr(storage, "_write_files", write_while_another_job_saves)
+
+    with pytest.raises(FileExistsError, match=message):
+        storage.save(new_model, target, overwrite=overwrite)
+
+    assert (target / "notes.txt").read_text() == "the only copy"
+    assert list(tmp_path.iterdir()) == [target]

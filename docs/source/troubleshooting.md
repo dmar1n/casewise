@@ -4,7 +4,7 @@
 
 **Turkish and Azeri** are not supported. They pair `I` with `ı` and `İ` with `i`, which needs its own rules.
 
-**Languages without spaces between words**, such as Thai, need [your own tokenizer](usage.md#use-your-own-tokenizer). Languages without upper and lower case do not need a truecaser.
+**Languages without spaces between words**, such as Thai, need [your own tokenizer](usage.md#use-your-own-tokenizer).
 
 **Accents are not restored.** Greek drops its accents in capitals. Since only casing changes, `ΑΘΗΝΑ` cannot become `Αθήνα`. Lower-case Greek with its accents works.
 

@@ -2,6 +2,20 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before version 1.0.0, a minor version may change the Python API, the command line or the model format.
 
+## [0.2.1] - 2026-12-28
+
+### Changed
+
+- The command line reads a logging configuration only if you name it with `--logging-config`.
+
+### Fixed
+
+- `casewise train --overwrite` no longer replaces a directory that only contains a file named `metadata.json`.
+- Training no longer deletes files that another program saves at the model path while the model is being written.
+- Training no longer fails if the first file, or the first block of a file, has no words to learn from.
+- `casewise apply` now writes each batch of lines as soon as it is finished, not only when its buffer is full or the input ends.
+- Lines such as `LEI Nº 5 DE MAIO`, `DIE STRAßE IST LANG` and `RIALTAS NA hÉIREANN` now count as lines in capitals. Before, models learned wrong capitals from them.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

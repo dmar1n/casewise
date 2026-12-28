@@ -49,15 +49,26 @@ class EvaluationReport:
 class LineTruecaser(Protocol):
     """Anything that restores text line by line, such as `casewise.Truecaser`."""
 
-    def truecase_lines(
-        self, lines: Iterable[str], *, lines_per_batch: int = ...
-    ) -> Iterator[str]:
-        """Restore the casing of many sentences, in order."""
+    def truecase_lines(self, lines: Iterable[str], *, lines_per_batch: int = ...) -> Iterator[str]:
+        """Restore the casing of many sentences, in order.
+
+        Args:
+            lines: Sentences to restore.
+            lines_per_batch: Number of lines decoded together.
+
+        Returns:
+            Iterator of restored sentences in input order.
+        """
         ...
 
 
 class Comparison(NamedTuple):
-    """A word of the reference and what the model made of it."""
+    """A word of the reference and what the model made of it.
+
+    Attributes:
+        expected: Correctly cased reference word.
+        predicted: Word casing produced by the model.
+    """
 
     expected: str
     predicted: str
@@ -74,6 +85,7 @@ def evaluate(
 
     Positional capitals and lines entirely in upper case are left out, because they
     do not show the true case of a word.
+    If no comparable words remain, `ValueError` is raised.
 
     Args:
         model: The model to evaluate.
@@ -81,22 +93,22 @@ def evaluate(
         tokenizer: The tokenizer of the model, if it is not the default.
         lines_per_batch: Lines decoded together.
 
-    Raises:
-        ValueError: If the reference has no words to compare.
+    Returns:
+        Accuracy and per-class scores for the evaluated words.
     """
-    comparisons = compare(
-        model,
-        reference_lines,
-        tokenizer or tokenization.UnicodeTokenizer(),
-        lines_per_batch,
-    )
+    comparisons = compare(model, reference_lines, tokenizer or tokenization.UnicodeTokenizer(), lines_per_batch)
     return summarize(comparisons, model)
 
 
-def summarize(
-    comparisons: Iterable[Comparison], model: truecaser.Truecaser
-) -> EvaluationReport:
+def summarize(comparisons: Iterable[Comparison], model: truecaser.Truecaser) -> EvaluationReport:
     """Calculate all scores from the comparison of single words.
+
+    Args:
+        comparisons: Reference and predicted words.
+        model: Model used to identify words absent from training.
+
+    Returns:
+        Overall and per-class evaluation scores.
 
     Raises:
         ValueError: If there are no words to compare.
@@ -122,9 +134,7 @@ def summarize(
         unknown_words=unknown_words,
         unknown_accuracy=unknown_hits / unknown_words if unknown_words else None,
         class_scores={
-            casing_class: _score_class(
-                hits[casing_class], predictions[casing_class], totals[casing_class]
-            )
+            casing_class: _score_class(hits[casing_class], predictions[casing_class], totals[casing_class])
             for casing_class in casing.CasingClass
             if casing_class is not casing.CasingClass.CASELESS
         },
@@ -137,21 +147,26 @@ def compare(
     tokenizer: tokenization.Tokenizer,
     lines_per_batch: int = constants.DEFAULT_LINES_PER_BATCH,
 ) -> Iterator[Comparison]:
-    """Restore a lower-cased reference and yield each word that has a true case."""
-    references = [
-        line for line in map(casing.normalize, reference_lines) if not line.isupper()
-    ]
+    """Restore a lower-cased reference and yield each word that has a true case.
+
+    Args:
+        model: Object that restores sentences line by line.
+        reference_lines: Correctly cased sentences to compare.
+        tokenizer: Tokenizer used by the model.
+        lines_per_batch: Number of lines decoded together.
+
+    Yields:
+        Each comparable reference word and its prediction.
+    """
+    references = [line for line in map(casing.normalize, reference_lines) if not corpus.is_upper_line(line)]
     predictions = model.truecase_lines(
-        (_to_lower(line, tokenizer) for line in references),
-        lines_per_batch=lines_per_batch,
+        (_to_lower(line, tokenizer) for line in references), lines_per_batch=lines_per_batch
     )
     for reference, prediction in zip(references, predictions, strict=True):
         tokens = corpus.split_tokens(reference, tokenizer)
         starts = corpus.flag_sentence_starts(tokens)
         predicted_tokens = corpus.split_tokens(prediction, tokenizer)
-        for token, is_start, predicted in zip(
-            tokens, starts, predicted_tokens, strict=True
-        ):
+        for token, is_start, predicted in zip(tokens, starts, predicted_tokens, strict=True):
             is_caseless = casing.classify(token) is casing.CasingClass.CASELESS
             if not is_caseless and not corpus.is_positional_capital(token, is_start):
                 yield Comparison(token, predicted)

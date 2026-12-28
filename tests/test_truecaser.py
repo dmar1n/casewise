@@ -44,23 +44,14 @@ def test_input_casing_of_known_words_is_ignored(
     assert len(results) == 1
 
 
-def test_context_decides_between_casings(
-    trigram_model: casewise.Truecaser,
-) -> None:
+def test_context_decides_between_casings(trigram_model: casewise.Truecaser) -> None:
     assert trigram_model.truecase("WE LIVE IN NEW YORK") == "we live in New York"
-    assert trigram_model.truecase("we need new information") == (
-        "we need new information"
-    )
+    assert trigram_model.truecase("we need new information") == ("we need new information")
 
 
-def test_unigram_model_cannot_use_context(
-    train_model: conftest.TrainModel,
-) -> None:
+def test_unigram_model_cannot_use_context(train_model: conftest.TrainModel) -> None:
     # This is the weakness that justifies the trigram model.
-    model = train_model(
-        conftest.CONTEXT_CORPUS * conftest.REPETITIONS,
-        casewise.TrainingConfig(order=1),
-    )
+    model = train_model(conftest.CONTEXT_CORPUS * conftest.REPETITIONS, casewise.TrainingConfig(order=1))
 
     assert model.truecase("we live in new york") == "we live in new York"
 
@@ -71,15 +62,14 @@ UNKNOWN_WORD_CASES = [
     ("we met Zork now", "we met Zork now"),
     # A line in upper case says nothing about single words.
     ("WE NEED XYZZY NOW", "we need xyzzy now"),
+    ("WE NEED STRAßE NOW", "we need straße now"),
     # Neither does a capital that is only due to the position.
     ("Xyzzy is new", "xyzzy is new"),
 ]
 
 
 @pytest.mark.parametrize(("text", "expected"), UNKNOWN_WORD_CASES)
-def test_casing_of_unknown_words(
-    trigram_model: casewise.Truecaser, text: str, expected: str
-) -> None:
+def test_casing_of_unknown_words(trigram_model: casewise.Truecaser, text: str, expected: str) -> None:
     assert trigram_model.truecase(text) == expected
 
 
@@ -111,9 +101,7 @@ RARE_WORD_CASES = [
 
 
 @pytest.mark.parametrize(("text", "expected"), RARE_WORD_CASES)
-def test_casing_of_rare_words_is_remembered(
-    train_model: conftest.TrainModel, text: str, expected: str
-) -> None:
+def test_casing_of_rare_words_is_remembered(train_model: conftest.TrainModel, text: str, expected: str) -> None:
     model = train_model(RARE_WORDS_CORPUS)
 
     assert model.truecase(text) == expected
@@ -170,23 +158,17 @@ CAPITALIZE_CASES = [
 
 
 @pytest.mark.parametrize(("text", "expected"), CAPITALIZE_CASES)
-def test_capitalize_first(
-    trigram_model: casewise.Truecaser, text: str, expected: str
-) -> None:
+def test_capitalize_first(trigram_model: casewise.Truecaser, text: str, expected: str) -> None:
     assert trigram_model.truecase(text, capitalize_first=True) == expected
 
 
-def test_unchanged_words_keep_their_encoding(
-    trigram_model: casewise.Truecaser,
-) -> None:
+def test_unchanged_words_keep_their_encoding(trigram_model: casewise.Truecaser) -> None:
     text = unicodedata.normalize("NFD", "we met éa now")
 
     assert trigram_model.truecase(text) == text
 
 
-def test_truecase_lines_reads_input_only_when_needed(
-    trigram_model: casewise.Truecaser,
-) -> None:
+def test_truecase_lines_reads_input_only_when_needed(trigram_model: casewise.Truecaser) -> None:
     lines_read = 0
 
     def read_forever() -> Iterator[str]:
